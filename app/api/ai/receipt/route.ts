@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getActiveUserId } from "@/lib/auth";
 import { getOrCreateProfile } from "@/lib/finance-sync";
 import { scanReceiptWithAI } from "@/lib/ai-service";
 
 export async function POST(request: NextRequest) {
   try {
+    const userId = await getActiveUserId();
     let imageBase64 = "";
     let mimeType = "image/jpeg";
     let fileName = "hoa-don.jpg";
@@ -26,7 +28,7 @@ export async function POST(request: NextRequest) {
       fileName = String(body.fileName || "hoa-don.jpg");
     }
 
-    const profile = await getOrCreateProfile();
+    const profile = await getOrCreateProfile(userId);
     const [categories, activeMethod] = await Promise.all([
       prisma.category.findMany(),
       profile.activeMethodId

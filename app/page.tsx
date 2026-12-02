@@ -17,6 +17,7 @@ import {
   Bot,
   Sparkles,
   Lightbulb,
+  CalendarClock,
 } from "lucide-react";
 import { formatVND, getMonthKey, PAYMENT_METHOD_LABELS } from "@/lib/format";
 import { isSavingsBucketType } from "@/lib/allocation-engine";
@@ -94,6 +95,21 @@ export default function DashboardPage() {
       body: JSON.stringify({ markAllRead: true, monthKey }),
     });
     fetchDashboard();
+  };
+
+  const handlePayDueBill = async (bill: { id: string; name: string; amount: number }) => {
+    const res = await fetch("/api/recurring", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: bill.id, action: "payNow" }),
+    });
+    if (res.ok) {
+      fetchDashboard();
+      pushToast({
+        tone: "success",
+        title: `Đã ghi nhận 1 chạm: ${bill.name} (${formatVND(bill.amount)})`,
+      });
+    }
   };
 
   if (loading && !data) {
@@ -199,6 +215,46 @@ export default function DashboardPage() {
         onOpenReceipt={() => setReceiptOpen(true)}
         onSaved={handleTransactionSaved}
       />
+
+      {/* Upcoming Recurring Bills 1-Tap Reminder */}
+      {data.dueBills && data.dueBills.length > 0 && (
+        <section
+          aria-label="Hóa đơn định kỳ sắp đến hạn"
+          className="surface-card rounded-[20px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-amber-500/35 bg-amber-500/[0.04]"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="h-9 w-9 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <CalendarClock className="h-4.5 w-4.5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-amber-900 dark:text-amber-200">
+                Có {data.dueBills.length} hóa đơn định kỳ sắp đến hạn tháng này
+              </p>
+              <p className="text-xs text-[var(--text-secondary)] truncate">
+                {data.dueBills.map((b) => `${b.name} (${formatVND(b.amount)}, ngày ${b.dayOfMonth})`).join(" · ")}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {data.dueBills.slice(0, 2).map((b) => (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => handlePayDueBill(b)}
+                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
+              >
+                Ghi nhận {b.name.split(" ")[0]} ({formatVND(b.amount)})
+              </button>
+            ))}
+            <Link
+              href="/planning"
+              className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline px-2"
+            >
+              Xem tất cả
+            </Link>
+          </div>
+        </section>
+      )}
 
       {/* 4 Bento KPI Cards */}
       <section

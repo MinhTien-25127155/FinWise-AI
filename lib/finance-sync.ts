@@ -14,9 +14,12 @@ import {
   getPreviousMonthKey,
 } from "./format";
 
-export async function getOrCreateProfile() {
+export async function getOrCreateProfile(
+  userId: string = "default-user",
+  fallbackName?: string
+) {
   let profile = await prisma.userProfile.findUnique({
-    where: { id: "default-user" },
+    where: { id: userId },
   });
   if (!profile) {
     const defaultMethod = await prisma.allocationMethod.findFirst({
@@ -24,8 +27,8 @@ export async function getOrCreateProfile() {
     });
     profile = await prisma.userProfile.create({
       data: {
-        id: "default-user",
-        name: "Minh Anh",
+        id: userId,
+        name: fallbackName || (userId === "default-user" ? "Minh Anh" : "Người dùng"),
         currency: "VND",
         monthlyIncomeGoal: 25000000,
         minSavingsRatePercent: 20,
@@ -37,9 +40,10 @@ export async function getOrCreateProfile() {
 }
 
 export async function recalculateMonthFinance(
-  monthKey: string = getMonthKey()
+  monthKey: string = getMonthKey(),
+  userId: string = "default-user"
 ) {
-  const profile = await getOrCreateProfile();
+  const profile = await getOrCreateProfile(userId);
 
   const methods = await prisma.allocationMethod.findMany({
     include: {
@@ -76,6 +80,7 @@ export async function recalculateMonthFinance(
   const [monthTransactions, prevExpenses] = await Promise.all([
     prisma.transaction.findMany({
       where: {
+        userId,
         date: { gte: start, lte: end },
       },
       include: {
@@ -88,6 +93,7 @@ export async function recalculateMonthFinance(
     }),
     prisma.transaction.findMany({
       where: {
+        userId,
         type: "EXPENSE",
         date: { gte: prevStart, lte: prevEnd },
       },
@@ -122,7 +128,6 @@ export async function recalculateMonthFinance(
             );
           }
         } else {
-          // Method was switched after this income was recorded — project onto active method
           const projected = calculateAllocation(tx.amount, activeBuckets);
           for (const p of projected) {
             allocatedByBucket.set(
@@ -248,9 +253,9 @@ export async function recalculateMonthFinance(
     previousMonthCategoryTotals: prevCatTotals,
   });
 
-  // Sync alerts to DB for this monthKey while preserving isRead state
+  // Sync alerts to DB for this userId + monthKey while preserving isRead state
   const existingAlerts = await prisma.alert.findMany({
-    where: { monthKey },
+    where: { userId, monthKey },
   });
   const readSignatures = new Set(
     existingAlerts
@@ -259,10 +264,11 @@ export async function recalculateMonthFinance(
   );
 
   await prisma.$transaction([
-    prisma.alert.deleteMany({ where: { monthKey } }),
+    prisma.alert.deleteMany({ where: { userId, monthKey } }),
     ...evaluation.alerts.map((a) =>
       prisma.alert.create({
         data: {
+          userId,
           type: a.type,
           severity: a.severity,
           title: a.title,
@@ -277,7 +283,7 @@ export async function recalculateMonthFinance(
   ]);
 
   const savedAlerts = await prisma.alert.findMany({
-    where: { monthKey },
+    where: { userId, monthKey },
     orderBy: { createdAt: "asc" },
   });
 

@@ -1,0 +1,223 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getActiveUserId } from "@/lib/auth";
+import { recalculateMonthFinance } from "@/lib/finance-sync";
+import { getMonthKey } from "@/lib/format";
+
+export async function GET() {
+  try {
+    const userId = await getActiveUserId();
+
+    const [
+      profile,
+      categories,
+      customMethod,
+      transactions,
+      recurringBills,
+      savingsGoals,
+      debtRecords,
+      chatMessages,
+    ] = await Promise.all([
+      prisma.userProfile.findUnique({ where: { id: userId } }),
+      prisma.category.findMany(),
+      prisma.allocationMethod.findUnique({
+        where: { code: "CUSTOM" },
+        include: { buckets: { orderBy: { sortOrder: "asc" } } },
+      }),
+      prisma.transaction.findMany({
+        where: { userId },
+        include: { allocations: true },
+        orderBy: { date: "desc" },
+      }),
+      prisma.recurringBill.findMany({ where: { userId } }),
+      prisma.savingsGoal.findMany({ where: { userId } }),
+      prisma.debtRecord.findMany({ where: { userId } }),
+      prisma.chatMessage.findMany({
+        where: { userId },
+        orderBy: { createdAt: "asc" },
+      }),
+    ]);
+
+    const backupPayload = {
+      version: "2.0",
+      exportedAt: new Date().toISOString(),
+      app: "FinWise AI",
+      profile: profile
+        ? {
+            name: profile.name,
+            currency: profile.currency,
+            monthlyIncomeGoal: profile.monthlyIncomeGoal,
+            minSavingsRatePercent: profile.minSavingsRatePercent,
+            activeMethodId: profile.activeMethodId,
+          }
+        : null,
+      customBuckets: customMethod?.buckets ?? [],
+      categories,
+      transactions,
+      recurringBills,
+      savingsGoals,
+      debtRecords,
+      chatMessages,
+    };
+
+    const today = new Date().toISOString().slice(0, 10);
+    return new NextResponse(JSON.stringify(backupPayload, null, 2), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Disposition": `attachment; filename="finwise-backup-${today}.json"`,
+      },
+    });
+  } catch (error) {
+    console.error("GET /api/backup error:", error);
+    return NextResponse.json(
+      { error: "Không thể xuất tệp sao lưu JSON." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const userId = await getActiveUserId();
+    const payload = await request.json();
+
+    if (!payload || payload.app !== "FinWise AI" || !Array.isArray(payload.transactions)) {
+      return NextResponse.json(
+        { error: "Tệp JSON sao lưu không đúng định dạng FinWise AI." },
+        { status: 400 }
+      );
+    }
+
+    // Wipe current user's transactional & planning data before restore
+    await prisma.$transaction([
+      prisma.chatMessage.deleteMany({ where: { userId } }),
+      prisma.recurringBill.deleteMany({ where: { userId } }),
+      prisma.savingsGoal.deleteMany({ where: { userId } }),
+      prisma.debtRecord.deleteMany({ where: { userId } }),
+      prisma.alert.deleteMany({ where: { userId } }),
+      prisma.transaction.deleteMany({ where: { userId } }),
+    ]);
+
+    if (payload.profile) {
+      await prisma.userProfile.upsert({
+        where: { id: userId },
+        create: {
+          id: userId,
+          name: payload.profile.name || "Người dùng",
+          currency: payload.profile.currency || "VND",
+          monthlyIncomeGoal: Number(payload.profile.monthlyIncomeGoal) || 25000000,
+          minSavingsRatePercent: Number(payload.profile.minSavingsRatePercent) || 20,
+        },
+        update: {
+          name: payload.profile.name || "Người dùng",
+          monthlyIncomeGoal: Number(payload.profile.monthlyIncomeGoal) || 25000000,
+          minSavingsRatePercent: Number(payload.profile.minSavingsRatePercent) || 20,
+        },
+      });
+    }
+
+    const validCatIds = new Set(
+      (await prisma.category.findMany({ select: { id: true } })).map((c) => c.id)
+    );
+    const validBucketIds = new Set(
+      (await prisma.bucket.findMany({ select: { id: true } })).map((b) => b.id)
+    );
+
+    let restoredTx = 0;
+    for (const tx of payload.transactions) {
+      await prisma.transaction.create({
+        data: {
+          userId,
+          amount: Math.round(Number(tx.amount) || 0),
+          type: tx.type || "EXPENSE",
+          description: String(tx.description || "Giao dịch"),
+          note: tx.note ?? null,
+          paymentMethod: tx.paymentMethod || "BANK_TRANSFER",
+          date: tx.date ? new Date(tx.date) : new Date(),
+          categoryId: tx.categoryId && validCatIds.has(tx.categoryId) ? tx.categoryId : null,
+          bucketId: tx.bucketId && validBucketIds.has(tx.bucketId) ? tx.bucketId : null,
+          toBucketId: tx.toBucketId && validBucketIds.has(tx.toBucketId) ? tx.toBucketId : null,
+          isAllocated: Boolean(tx.isAllocated),
+        },
+      });
+      restoredTx += 1;
+    }
+
+    if (Array.isArray(payload.recurringBills)) {
+      for (const b of payload.recurringBills) {
+        await prisma.recurringBill.create({
+          data: {
+            userId,
+            name: String(b.name || "Hóa đơn"),
+            amount: Math.round(Number(b.amount) || 0),
+            type: b.type === "INCOME" ? "INCOME" : "EXPENSE",
+            dayOfMonth: Number(b.dayOfMonth) || 1,
+            paymentMethod: b.paymentMethod || "BANK_TRANSFER",
+            categoryId: b.categoryId && validCatIds.has(b.categoryId) ? b.categoryId : null,
+            bucketId: b.bucketId && validBucketIds.has(b.bucketId) ? b.bucketId : null,
+            lastPaidMonth: b.lastPaidMonth ?? null,
+            isActive: b.isActive !== false,
+            note: b.note ?? null,
+          },
+        });
+      }
+    }
+
+    if (Array.isArray(payload.savingsGoals)) {
+      for (const g of payload.savingsGoals) {
+        await prisma.savingsGoal.create({
+          data: {
+            userId,
+            name: String(g.name || "Mục tiêu"),
+            targetAmount: Math.round(Number(g.targetAmount) || 0),
+            currentAmount: Math.round(Number(g.currentAmount) || 0),
+            monthlyContribution: Math.round(Number(g.monthlyContribution) || 0),
+            deadline: g.deadline ? new Date(g.deadline) : null,
+            color: g.color || "#10B981",
+            icon: g.icon || "Target",
+            isEmergencyFund: Boolean(g.isEmergencyFund),
+          },
+        });
+      }
+    }
+
+    if (Array.isArray(payload.debtRecords)) {
+      for (const d of payload.debtRecords) {
+        await prisma.debtRecord.create({
+          data: {
+            userId,
+            kind: d.kind || "LENT",
+            title: String(d.title || "Khoản công nợ"),
+            counterparty: d.counterparty ?? null,
+            totalAmount: Math.round(Number(d.totalAmount) || 0),
+            remainingAmount: Math.round(Number(d.remainingAmount) || 0),
+            monthlyPayment: Math.round(Number(d.monthlyPayment) || 0),
+            statementDay: d.statementDay ?? null,
+            dueDay: d.dueDay ?? null,
+            status: d.status || "ACTIVE",
+            note: d.note ?? null,
+          },
+        });
+      }
+    }
+
+    await recalculateMonthFinance(getMonthKey(), userId);
+
+    return NextResponse.json({
+      ok: true,
+      restored: {
+        transactions: restoredTx,
+        recurringBills: payload.recurringBills?.length ?? 0,
+        savingsGoals: payload.savingsGoals?.length ?? 0,
+        debtRecords: payload.debtRecords?.length ?? 0,
+      },
+    });
+  } catch (error) {
+    console.error("POST /api/backup error:", error);
+    return NextResponse.json(
+      { error: "Không thể khôi phục từ tệp JSON." },
+      { status: 500 }
+    );
+  }
+}

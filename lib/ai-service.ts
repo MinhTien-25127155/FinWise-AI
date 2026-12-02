@@ -1,5 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import { formatVND, parseVietnameseAmount } from "./format";
+import { parseVietnameseReceiptText, runLocalReceiptOCR } from "./receipt-ocr";
 
 export interface CategoryOption {
   id: string;
@@ -508,8 +509,9 @@ export async function scanReceiptWithAI(
   apiKey?: string | null
 ): Promise<{
   item: ParsedTransactionDraft;
-  mode: "GEMINI" | "LOCAL_FALLBACK";
+  mode: "GEMINI" | "LOCAL_OCR" | "LOCAL_FALLBACK";
   confidenceNote: string;
+  ocrText?: string;
 }> {
   const key = resolveApiKey(apiKey);
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -528,8 +530,8 @@ export async function scanReceiptWithAI(
             },
           },
           {
-            text: `Đọc hóa đơn hoặc biên lai chuyển khoản này và trả về JSON object duy nhất:
-{ "amount": number, "merchant": string, "description": string, "date": "YYYY-MM-DD", "categoryId": string, "bucketId": string, "paymentMethod": "CASH" | "BANK_TRANSFER" | "E_WALLET" | "CREDIT_CARD" }
+            text: `Đọc hóa đơn hoặc biên lai chuyển khoản Việt Nam này và trả về JSON object duy nhất:
+{ "amount": number (lấy số tiền Tổng cộng / Tổng thanh toán cuối cùng), "merchant": string, "description": string, "date": "YYYY-MM-DD", "categoryId": string, "bucketId": string, "paymentMethod": "CASH" | "BANK_TRANSFER" | "E_WALLET" | "CREDIT_CARD" }
 Danh mục: ${JSON.stringify(categories.filter((c) => c.type === "EXPENSE").map((c) => ({ id: c.id, name: c.name })))}
 Hũ tài chính: ${JSON.stringify(buckets.map((b) => ({ id: b.id, name: b.name })))}`,
           },
@@ -543,7 +545,7 @@ Hũ tài chính: ${JSON.stringify(buckets.map((b) => ({ id: b.id, name: b.name }
         const bucket = buckets.find((b) => b.id === data.bucketId);
         return {
           mode: "GEMINI",
-          confidenceNote: "Đã trích xuất tự động từ ảnh hóa đơn qua Gemini Vision.",
+          confidenceNote: "Đã trích xuất tự động từ ảnh hóa đơn qua Gemini 2.5 Flash Vision.",
           item: {
             amount: Math.round(Number(data.amount)),
             type: "EXPENSE",
@@ -560,22 +562,50 @@ Hũ tài chính: ${JSON.stringify(buckets.map((b) => ({ id: b.id, name: b.name }
         };
       }
     } catch {
-      // Fallback below
+      // Fall through to real local Tesseract OCR
     }
   }
 
-  // Fallback smart inference from filename when GEMINI_API_KEY is not configured
-  const cleanName = fileName.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
-  const localAttempt = parseVietnameseTransactionsLocal(cleanName, categories, buckets);
-  if (localAttempt.length > 0) {
-    return {
-      mode: "LOCAL_FALLBACK",
-      confidenceNote:
-        "Chế độ Local OCR (chưa cấu hình GEMINI_API_KEY): đã nhận diện từ thông tin tệp ảnh, vui lòng kiểm tra lại số tiền trước khi lưu.",
-      item: { ...localAttempt[0], type: "EXPENSE" },
-    };
+  // Real local OCR with Tesseract.js (Vietnamese + English) — works offline with no API Key!
+  if (imageBase64) {
+    try {
+      const cleanBase64 = imageBase64.replace(/^data:[^;]+;base64,/, "");
+      const imgBuffer = Buffer.from(cleanBase64, "base64");
+      const ocrText = await runLocalReceiptOCR(imgBuffer);
+      if (ocrText.length > 0) {
+        const parsed = parseVietnameseReceiptText(
+          ocrText,
+          categories,
+          buckets,
+          "Thanh toán hóa đơn"
+        );
+        if (parsed.amount > 0) {
+          return {
+            mode: "LOCAL_OCR",
+            confidenceNote:
+              "Đã quét trực tiếp chữ & tổng tiền từ ảnh hóa đơn bằng Local Tesseract OCR (Tiếng Việt + Anh). Vui lòng đối chiếu nhanh trước khi lưu.",
+            ocrText: parsed.ocrText,
+            item: {
+              amount: parsed.amount,
+              type: "EXPENSE",
+              description: parsed.description,
+              categoryId: parsed.categoryId,
+              categoryName: parsed.categoryName,
+              bucketId: parsed.bucketId,
+              bucketName: parsed.bucketName ?? "Mặc định",
+              paymentMethod: parsed.paymentMethod,
+              date: parsed.date,
+            },
+          };
+        }
+      }
+    } catch (ocrErr) {
+      console.error("Local Tesseract OCR fallback error:", ocrErr);
+    }
   }
 
+  // Final fallback if image had no readable text
+  const cleanName = fileName.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
   const defaultCat =
     categories.find((c) => c.name === "Ăn uống") ??
     categories.find((c) => c.type === "EXPENSE");
@@ -584,16 +614,16 @@ Hũ tài chính: ${JSON.stringify(buckets.map((b) => ({ id: b.id, name: b.name }
   return {
     mode: "LOCAL_FALLBACK",
     confidenceNote:
-      "Chế độ Local Fallback (chưa có GEMINI_API_KEY để OCR ảnh): đã tạo mẫu nháp từ hóa đơn, bạn hãy nhập số tiền chính xác và xác nhận lưu.",
+      "Ảnh hơi mờ nên OCR chưa đọc rõ tổng tiền. Vui lòng nhập số tiền chính xác từ hóa đơn trước khi lưu.",
     item: {
-      amount: 150000,
+      amount: 0,
       type: "EXPENSE",
-      description: cleanName ? `Hóa đơn: ${cleanName}` : "Thanh toán hóa đơn",
+      description: cleanName ? `Hóa đơn: ${cleanName.slice(0, 40)}` : "Thanh toán hóa đơn",
       categoryId: defaultCat?.id ?? null,
       categoryName: defaultCat?.name ?? "Ăn uống",
       bucketId: defaultBucket?.id ?? null,
       bucketName: defaultBucket?.name ?? "Thiết yếu",
-      paymentMethod: "BANK_TRANSFER",
+      paymentMethod: "CASH",
       date: todayStr,
     },
   };

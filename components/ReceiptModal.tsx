@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Camera, Loader2, CheckCircle2, Upload } from "lucide-react";
+import { Camera, Loader2, CheckCircle2, Upload, FileText } from "lucide-react";
 import { ModalDialog } from "./ModalDialog";
 import { formatVND } from "@/lib/format";
 import type { BucketDTO, CategoryDTO } from "@/types/finance";
@@ -11,7 +11,9 @@ interface ReceiptModalProps {
   onClose: () => void;
   categories: CategoryDTO[];
   buckets: BucketDTO[];
-  onSaved: (alerts?: Array<{ severity: string; title: string; message: string }>) => void;
+  onSaved: (
+    alerts?: Array<{ severity: string; title: string; message: string }>
+  ) => void;
 }
 
 export function ReceiptModal({
@@ -24,7 +26,10 @@ export function ReceiptModal({
   const [scanning, setScanning] = useState(false);
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const [mode, setMode] = useState<"GEMINI" | "LOCAL_FALLBACK" | null>(null);
+  const [ocrText, setOcrText] = useState<string | null>(null);
+  const [mode, setMode] = useState<"GEMINI" | "LOCAL_OCR" | "LOCAL_FALLBACK" | null>(
+    null
+  );
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [draft, setDraft] = useState<{
     amount: number;
@@ -44,6 +49,7 @@ export function ReceiptModal({
     setPreviewUrl(URL.createObjectURL(file));
     setScanning(true);
     setNote(null);
+    setOcrText(null);
 
     try {
       const formData = new FormData();
@@ -57,12 +63,13 @@ export function ReceiptModal({
       if (res.ok && data.item) {
         setMode(data.mode);
         setNote(data.confidenceNote);
+        setOcrText(data.ocrText || null);
         setDraft({
           amount: data.item.amount,
           description: data.item.description,
           categoryId: data.item.categoryId || expenseCategories[0]?.id || "",
           bucketId: data.item.bucketId || buckets[0]?.id || "",
-          paymentMethod: data.item.paymentMethod || "BANK_TRANSFER",
+          paymentMethod: data.item.paymentMethod || "CASH",
           date: data.item.date || new Date().toISOString().slice(0, 10),
         });
       }
@@ -73,7 +80,7 @@ export function ReceiptModal({
 
   const handleConfirm = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!draft) return;
+    if (!draft || draft.amount <= 0) return;
     setSaving(true);
     try {
       const res = await fetch("/api/transactions", {
@@ -88,6 +95,7 @@ export function ReceiptModal({
       if (res.ok) {
         setDraft(null);
         setPreviewUrl(null);
+        setOcrText(null);
         onSaved(data.alerts);
         onClose();
       }
@@ -100,24 +108,26 @@ export function ReceiptModal({
     <ModalDialog
       open={open}
       onClose={onClose}
-      title="Quét Hóa Đơn / Biên Lai AI"
-      subtitle="Tải ảnh hóa đơn hoặc biên lai chuyển khoản để tự động trích xuất chi tiêu"
+      title="Quét Hóa Đơn / Biên Lai AI & OCR"
+      subtitle="Hỗ trợ đọc trực tiếp hóa đơn Tiếng Việt bằng Gemini Vision hoặc Tesseract OCR cục bộ"
     >
       <div className="space-y-4">
         <label
           htmlFor="receipt-upload"
-          className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)]/50 p-6 text-center cursor-pointer hover:border-emerald-500 transition-colors"
+          className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)]/50 p-6 text-center cursor-pointer hover:border-blue-600 transition-colors"
         >
           {scanning ? (
-            <Loader2 className="h-8 w-8 animate-spin text-emerald-500" aria-hidden="true" />
+            <Loader2 className="h-8 w-8 animate-spin text-blue-600" aria-hidden="true" />
           ) : (
             <Upload className="h-8 w-8 text-emerald-500" aria-hidden="true" />
           )}
           <span className="text-sm font-semibold">
-            {scanning ? "Đang phân tích hóa đơn..." : "Chọn ảnh hóa đơn (.jpg, .png, .webp)"}
+            {scanning
+              ? "Đang nhận diện chữ & tổng tiền trên hóa đơn..."
+              : "Chọn ảnh hóa đơn (.jpg, .png, .webp)"}
           </span>
           <span className="text-xs text-[var(--text-muted)]">
-            Hỗ trợ Gemini Vision OCR & chế độ Local Fallback khi chưa có API Key
+            Tự động đọc dòng Tổng cộng, ngày hóa đơn &amp; phân loại danh mục
           </span>
           <input
             id="receipt-upload"
@@ -129,28 +139,43 @@ export function ReceiptModal({
         </label>
 
         {previewUrl && (
-          <div className="flex items-center gap-3 rounded-xl border border-[var(--border-subtle)] p-2.5 bg-[var(--bg-canvas)]">
+          <div className="flex items-start gap-3 rounded-xl border border-[var(--border-subtle)] p-3 bg-[var(--bg-canvas)]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={previewUrl}
               alt="Ảnh hóa đơn tải lên"
-              className="h-16 w-16 rounded-lg object-cover border border-[var(--border-subtle)]"
+              className="h-20 w-20 rounded-lg object-cover border border-[var(--border-subtle)] shrink-0"
             />
-            <div className="flex-1 min-w-0">
+            <div className="flex-1 min-w-0 space-y-1.5">
               <div className="flex items-center gap-2">
                 <Camera className="h-4 w-4 text-emerald-500" aria-hidden="true" />
-                <span className="text-xs font-semibold">
-                  {mode === "GEMINI" ? "Gemini Vision OCR" : "Local Smart Fallback"}
+                <span className="text-xs font-bold">
+                  {mode === "GEMINI"
+                    ? "Gemini 2.5 Flash Vision"
+                    : mode === "LOCAL_OCR"
+                      ? "Tesseract Local OCR (Tiếng Việt)"
+                      : "Chế độ nhập thủ công"}
                 </span>
               </div>
-              {note && <p className="text-xs text-[var(--text-muted)] mt-1">{note}</p>}
+              {note && <p className="text-xs text-[var(--text-secondary)]">{note}</p>}
+              {ocrText && (
+                <details className="text-[11px] text-[var(--text-muted)]">
+                  <summary className="inline-flex items-center gap-1 font-semibold text-blue-600 dark:text-blue-400">
+                    <FileText className="h-3 w-3" aria-hidden="true" />
+                    Xem văn bản OCR đã quét
+                  </summary>
+                  <pre className="mt-1.5 max-h-28 overflow-auto rounded-lg bg-[var(--bg-subtle)] p-2 text-[10px] whitespace-pre-wrap font-mono">
+                    {ocrText}
+                  </pre>
+                </details>
+              )}
             </div>
           </div>
         )}
 
-        {draft && (
+        {draft && !scanning && (
           <form onSubmit={handleConfirm} className="space-y-3 pt-1">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label htmlFor="rc-amount" className="block text-xs font-semibold mb-1">
                   Số tiền (VNĐ)
@@ -166,9 +191,22 @@ export function ReceiptModal({
                   className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm font-bold tabular-nums"
                   required
                 />
-                <span className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
                   {formatVND(draft.amount)}
                 </span>
+              </div>
+
+              <div>
+                <label htmlFor="rc-date" className="block text-xs font-semibold mb-1">
+                  Ngày hóa đơn
+                </label>
+                <input
+                  id="rc-date"
+                  type="date"
+                  value={draft.date}
+                  onChange={(e) => setDraft({ ...draft, date: e.target.value })}
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                />
               </div>
 
               <div>

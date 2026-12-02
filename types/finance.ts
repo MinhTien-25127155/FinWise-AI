@@ -99,6 +99,13 @@ export interface DashboardPayload {
   activeMethod: AllocationMethodDTO;
   methods: AllocationMethodDTO[];
   categories: CategoryDTO[];
+  dueBills?: Array<{
+    id: string;
+    name: string;
+    amount: number;
+    type: string;
+    dayOfMonth: number;
+  }>;
   kpis: {
     totalIncome: number;
     totalExpense: number;

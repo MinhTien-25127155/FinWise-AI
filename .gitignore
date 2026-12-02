@@ -34,12 +34,13 @@ yarn-error.log*
 .env*
 !.env.example
 
-# sqlite local database & python cache
+# sqlite local database, python cache & tesseract language data
 prisma/*.db
 prisma/*.db-journal
 prisma/*.db-shm
 prisma/*.db-wal
 **/__pycache__/
+*.traineddata
 
 # vercel
 .vercel

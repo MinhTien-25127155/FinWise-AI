@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ToastProvider } from "@/components/ToastProvider";
@@ -7,7 +7,23 @@ import { AppShell } from "@/components/AppShell";
 export const metadata: Metadata = {
   title: "FinWise AI — Sổ Thu Chi Thông Minh & Phân Bổ Dòng Tiền",
   description:
-    "Quản lý thu chi cá nhân tích hợp AI, tự động phân bổ hũ tài chính, cảnh báo chi tiêu theo thời gian thực và cố vấn tài chính.",
+    "Quản lý thu chi cá nhân tích hợp AI, tự động phân bổ hũ tài chính, quét hóa đơn OCR, dự báo dòng tiền và cố vấn tài chính.",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "FinWise AI",
+  },
+  icons: {
+    icon: "/icon.svg",
+    apple: "/icon.svg",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#2563eb" },
+    { media: "(prefers-color-scheme: dark)", color: "#09090b" },
+  ],
 };
 
 export default function RootLayout({

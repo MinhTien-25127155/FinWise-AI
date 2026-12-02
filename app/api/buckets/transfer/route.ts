@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getActiveUserId } from "@/lib/auth";
 import { recalculateMonthFinance } from "@/lib/finance-sync";
 import { isSavingsBucketType } from "@/lib/allocation-engine";
 import { getMonthKey } from "@/lib/format";
 
 export async function POST(request: NextRequest) {
   try {
+    const userId = await getActiveUserId();
     const body = await request.json();
     const fromBucketId = String(body.fromBucketId || "");
     const toBucketId = String(body.toBucketId || "");
@@ -44,6 +46,7 @@ export async function POST(request: NextRequest) {
 
     const tx = await prisma.transaction.create({
       data: {
+        userId,
         amount,
         type: "TRANSFER",
         description: `${description} (${fromBucket.name} → ${toBucket.name})`,
@@ -54,7 +57,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    const sync = await recalculateMonthFinance(getMonthKey());
+    const sync = await recalculateMonthFinance(getMonthKey(), userId);
 
     return NextResponse.json(
       {

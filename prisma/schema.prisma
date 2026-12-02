@@ -7,6 +7,15 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
 model UserProfile {
   id                    String   @id @default("default-user")
   name                  String   @default("Minh Anh")
@@ -63,22 +72,25 @@ model Category {
 }
 
 model Transaction {
-  id                 String                  @id @default(cuid())
-  amount             Float
-  type               String                  // "INCOME" | "EXPENSE" | "TRANSFER"
-  description        String
-  note               String?
-  paymentMethod      String                  @default("BANK_TRANSFER") // "CASH" | "BANK_TRANSFER" | "E_WALLET" | "CREDIT_CARD"
-  date               DateTime                @default(now())
-  categoryId         String?
-  category           Category?               @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  bucketId           String?
-  bucket             Bucket?                 @relation("PrimaryBucket", fields: [bucketId], references: [id], onDelete: SetNull)
-  toBucketId         String?
-  toBucket           Bucket?                 @relation("TransferTargetBucket", fields: [toBucketId], references: [id], onDelete: SetNull)
-  isAllocated        Boolean                 @default(false)
-  allocations        TransactionAllocation[]
-  createdAt          DateTime                @default(now())
+  id            String                  @id @default(cuid())
+  userId        String                  @default("default-user")
+  amount        Float
+  type          String                  // "INCOME" | "EXPENSE" | "TRANSFER"
+  description   String
+  note          String?
+  paymentMethod String                  @default("BANK_TRANSFER") // "CASH" | "BANK_TRANSFER" | "E_WALLET" | "CREDIT_CARD"
+  date          DateTime                @default(now())
+  categoryId    String?
+  category      Category?               @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  bucketId      String?
+  bucket        Bucket?                 @relation("PrimaryBucket", fields: [bucketId], references: [id], onDelete: SetNull)
+  toBucketId    String?
+  toBucket      Bucket?                 @relation("TransferTargetBucket", fields: [toBucketId], references: [id], onDelete: SetNull)
+  isAllocated   Boolean                 @default(false)
+  allocations   TransactionAllocation[]
+  createdAt     DateTime                @default(now())
+
+  @@index([userId, date])
 }
 
 model TransactionAllocation {
@@ -93,6 +105,7 @@ model TransactionAllocation {
 
 model Alert {
   id         String   @id @default(cuid())
+  userId     String   @default("default-user")
   type       String   // "OVERSPEND_THRESHOLD" | "BURN_RATE" | "ANOMALY" | "UNDER_SAVING" | "SAVINGS_BREACH" | "DEFICIT"
   severity   String   // "INFO" | "WARNING" | "DANGER" | "CRITICAL"
   title      String
@@ -102,4 +115,71 @@ model Alert {
   isRead     Boolean  @default(false)
   monthKey   String   // "YYYY-MM"
   createdAt  DateTime @default(now())
+
+  @@index([userId, monthKey])
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  userId    String   @default("default-user")
+  role      String   // "user" | "assistant"
+  content   String
+  mode      String?  // "GEMINI" | "LOCAL_FALLBACK"
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model RecurringBill {
+  id            String   @id @default(cuid())
+  userId        String   @default("default-user")
+  name          String
+  amount        Float
+  type          String   @default("EXPENSE") // "EXPENSE" | "INCOME"
+  dayOfMonth    Int      @default(1)
+  paymentMethod String   @default("BANK_TRANSFER")
+  categoryId    String?
+  bucketId      String?
+  lastPaidMonth String?  // "YYYY-MM"
+  isActive      Boolean  @default(true)
+  note          String?
+  createdAt     DateTime @default(now())
+
+  @@index([userId, isActive])
+}
+
+model SavingsGoal {
+  id                  String    @id @default(cuid())
+  userId              String    @default("default-user")
+  name                String
+  targetAmount        Float
+  currentAmount       Float     @default(0)
+  monthlyContribution Float     @default(2000000)
+  deadline            DateTime?
+  icon                String    @default("Target")
+  color               String    @default("#10B981")
+  isEmergencyFund     Boolean   @default(false)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model DebtRecord {
+  id              String   @id @default(cuid())
+  userId          String   @default("default-user")
+  kind            String   // "CREDIT_CARD" | "INSTALLMENT" | "LENT" | "BORROWED"
+  title           String
+  counterparty    String?  // Bank / Friend name
+  totalAmount     Float
+  remainingAmount Float
+  monthlyPayment  Float    @default(0)
+  statementDay    Int?     // Day of month for credit card statement
+  dueDay          Int?     // Day of month payment is due
+  status          String   @default("ACTIVE") // "ACTIVE" | "SETTLED"
+  note            String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([userId, status])
 }

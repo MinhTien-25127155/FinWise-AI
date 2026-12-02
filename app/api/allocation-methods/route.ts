@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getActiveUserId } from "@/lib/auth";
 import { recalculateMonthFinance, getOrCreateProfile } from "@/lib/finance-sync";
 import {
   resolveBucketForCategory,
@@ -9,7 +10,8 @@ import { getMonthKey } from "@/lib/format";
 
 export async function GET() {
   try {
-    const profile = await getOrCreateProfile();
+    const userId = await getActiveUserId();
+    const profile = await getOrCreateProfile(userId);
     const methods = await prisma.allocationMethod.findMany({
       include: { buckets: { orderBy: { sortOrder: "asc" } } },
       orderBy: { isSystem: "desc" },
@@ -29,6 +31,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    const userId = await getActiveUserId();
     const body = await request.json();
     const methodId = body.methodId as string | undefined;
     const code = body.code as string | undefined;
@@ -53,7 +56,7 @@ export async function POST(request: NextRequest) {
     }
 
     await prisma.userProfile.update({
-      where: { id: "default-user" },
+      where: { id: userId },
       data: { activeMethodId: method.id },
     });
 
@@ -77,7 +80,7 @@ export async function POST(request: NextRequest) {
       })
     );
 
-    const sync = await recalculateMonthFinance(getMonthKey());
+    const sync = await recalculateMonthFinance(getMonthKey(), userId);
 
     return NextResponse.json({
       activeMethod: sync.activeMethod,
@@ -105,6 +108,7 @@ interface CustomBucketPayload {
 
 export async function PATCH(request: NextRequest) {
   try {
+    const userId = await getActiveUserId();
     const body = await request.json();
     const methodId = body.methodId as string | undefined;
     const bucketsInput = body.buckets as CustomBucketPayload[] | undefined;
@@ -195,12 +199,12 @@ export async function PATCH(request: NextRequest) {
 
     if (body.activate !== false) {
       await prisma.userProfile.update({
-        where: { id: "default-user" },
+        where: { id: userId },
         data: { activeMethodId: method.id },
       });
     }
 
-    const sync = await recalculateMonthFinance(getMonthKey());
+    const sync = await recalculateMonthFinance(getMonthKey(), userId);
     const updatedMethod = await prisma.allocationMethod.findUnique({
       where: { id: method.id },
       include: { buckets: { orderBy: { sortOrder: "asc" } } },

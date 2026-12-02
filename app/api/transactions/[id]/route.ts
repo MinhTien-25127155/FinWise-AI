@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getActiveUserId } from "@/lib/auth";
 import { recalculateMonthFinance } from "@/lib/finance-sync";
 import { calculateAllocation } from "@/lib/allocation-engine";
 import { getMonthKey } from "@/lib/format";
@@ -9,11 +10,12 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const userId = await getActiveUserId();
     const { id } = await context.params;
     const body = await request.json();
 
-    const existing = await prisma.transaction.findUnique({
-      where: { id },
+    const existing = await prisma.transaction.findFirst({
+      where: { id, userId },
       include: { allocations: true },
     });
     if (!existing) {
@@ -59,7 +61,7 @@ export async function PATCH(
     // If INCOME and already allocated, refresh allocations proportionally
     if (newType === "INCOME" && existing.isAllocated) {
       const profile = await prisma.userProfile.findUnique({
-        where: { id: "default-user" },
+        where: { id: userId },
       });
       if (profile?.activeMethodId) {
         const method = await prisma.allocationMethod.findUnique({
@@ -83,9 +85,9 @@ export async function PATCH(
       }
     }
 
-    const sync = await recalculateMonthFinance(getMonthKey(newDate));
+    const sync = await recalculateMonthFinance(getMonthKey(newDate), userId);
     if (getMonthKey(existing.date) !== getMonthKey(newDate)) {
-      await recalculateMonthFinance(getMonthKey(existing.date));
+      await recalculateMonthFinance(getMonthKey(existing.date), userId);
     }
 
     return NextResponse.json({
@@ -106,8 +108,9 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const userId = await getActiveUserId();
     const { id } = await context.params;
-    const existing = await prisma.transaction.findUnique({ where: { id } });
+    const existing = await prisma.transaction.findFirst({ where: { id, userId } });
     if (!existing) {
       return NextResponse.json(
         { error: "Không tìm thấy giao dịch." },
@@ -116,7 +119,7 @@ export async function DELETE(
     }
 
     await prisma.transaction.delete({ where: { id } });
-    const sync = await recalculateMonthFinance(getMonthKey(existing.date));
+    const sync = await recalculateMonthFinance(getMonthKey(existing.date), userId);
 
     return NextResponse.json({
       deleted: true,

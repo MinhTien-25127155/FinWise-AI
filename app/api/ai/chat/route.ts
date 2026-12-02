@@ -1,10 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getActiveUserId } from "@/lib/auth";
 import { recalculateMonthFinance } from "@/lib/finance-sync";
 import { adviseWithAI } from "@/lib/ai-service";
 import { getMonthKey } from "@/lib/format";
 
+export async function GET() {
+  try {
+    const userId = await getActiveUserId();
+    const messages = await prisma.chatMessage.findMany({
+      where: { userId },
+      orderBy: { createdAt: "asc" },
+      take: 100,
+    });
+    return NextResponse.json({ messages });
+  } catch (error) {
+    console.error("GET /api/ai/chat error:", error);
+    return NextResponse.json(
+      { error: "Không thể tải lịch sử trò chuyện." },
+      { status: 500 }
+    );
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
+    const userId = await getActiveUserId();
     const body = await request.json();
     const question = String(body.question || "").trim();
     const monthKey = String(body.monthKey || getMonthKey());
@@ -16,7 +37,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const sync = await recalculateMonthFinance(monthKey);
+    const sync = await recalculateMonthFinance(monthKey, userId);
 
     const catMap = new Map<string, number>();
     for (const tx of sync.monthTransactions) {
@@ -63,14 +84,46 @@ export async function POST(request: NextRequest) {
     };
 
     const result = await adviseWithAI(question, context, sync.profile.geminiApiKey);
+
+    // Persist both user message & AI reply to SQLite
+    const [savedUserMsg, savedAiMsg] = await prisma.$transaction([
+      prisma.chatMessage.create({
+        data: { userId, role: "user", content: question },
+      }),
+      prisma.chatMessage.create({
+        data: {
+          userId,
+          role: "assistant",
+          content: result.reply,
+          mode: result.mode,
+        },
+      }),
+    ]);
+
     return NextResponse.json({
       ...result,
+      userMessage: savedUserMsg,
+      assistantMessage: savedAiMsg,
       healthScore: sync.evaluation.healthScore,
     });
   } catch (error) {
     console.error("POST /api/ai/chat error:", error);
     return NextResponse.json(
       { error: "Không thể kết nối Trợ lý AI." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE() {
+  try {
+    const userId = await getActiveUserId();
+    await prisma.chatMessage.deleteMany({ where: { userId } });
+    return NextResponse.json({ cleared: true });
+  } catch (error) {
+    console.error("DELETE /api/ai/chat error:", error);
+    return NextResponse.json(
+      { error: "Không thể xóa lịch sử trò chuyện." },
       { status: 500 }
     );
   }

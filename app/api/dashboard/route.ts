@@ -1,28 +1,43 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getActiveUserId } from "@/lib/auth";
 import { recalculateMonthFinance } from "@/lib/finance-sync";
-import { seedDatabase } from "@/lib/seed-service";
+import { ensureSystemMethodsAndCategories, seedDatabase } from "@/lib/seed-service";
 import { getMonthBounds, getMonthKey } from "@/lib/format";
 
 export async function GET(request: NextRequest) {
   try {
-    // Ensure database is initialized with methods & categories if completely empty
-    const methodCount = await prisma.allocationMethod.count();
-    if (methodCount === 0) {
-      await seedDatabase({ reset: false });
+    const userId = await getActiveUserId();
+    await ensureSystemMethodsAndCategories();
+
+    if (userId === "default-user") {
+      const txCount = await prisma.transaction.count({ where: { userId } });
+      if (txCount === 0) {
+        await seedDatabase({ reset: false, userId: "default-user" });
+      }
     }
 
     const { searchParams } = new URL(request.url);
     const monthKey = searchParams.get("month") || getMonthKey();
 
-    const sync = await recalculateMonthFinance(monthKey);
-    const [categories, methods] = await Promise.all([
+    const sync = await recalculateMonthFinance(monthKey, userId);
+    const [categories, methods, upcomingBills] = await Promise.all([
       prisma.category.findMany({ orderBy: [{ type: "asc" }, { name: "asc" }] }),
       prisma.allocationMethod.findMany({
         include: { buckets: { orderBy: { sortOrder: "asc" } } },
         orderBy: { isSystem: "desc" },
       }),
+      prisma.recurringBill.findMany({
+        where: { userId, isActive: true },
+        orderBy: { dayOfMonth: "asc" },
+      }),
     ]);
+
+    const currentMonthKey = getMonthKey();
+    const todayDay = new Date().getDate();
+    const dueBills = upcomingBills
+      .filter((b) => b.lastPaidMonth !== currentMonthKey && b.dayOfMonth - todayDay <= 10)
+      .slice(0, 4);
 
     // Build 4-month trend chart data ending at monthKey
     const [year, month] = monthKey.split("-").map(Number);
@@ -39,7 +54,7 @@ export async function GET(request: NextRequest) {
       const mKey = getMonthKey(d);
       const { start, end } = getMonthBounds(mKey);
       const txs = await prisma.transaction.findMany({
-        where: { date: { gte: start, lte: end } },
+        where: { userId, date: { gte: start, lte: end } },
         select: { amount: true, type: true },
       });
       const inc = txs
@@ -57,7 +72,6 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // Category expense breakdown for current month
     const catTotalsMap = new Map<
       string,
       { name: string; color: string; total: number }
@@ -93,6 +107,7 @@ export async function GET(request: NextRequest) {
       activeMethod: sync.activeMethod,
       methods,
       categories,
+      dueBills,
       kpis: {
         totalIncome: sync.totalIncome,
         totalExpense: sync.totalExpense,

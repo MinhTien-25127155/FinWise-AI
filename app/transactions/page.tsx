@@ -9,11 +9,13 @@ import {
   Pencil,
   Trash2,
   Filter,
+  FileSpreadsheet,
 } from "lucide-react";
 import { formatVND, getMonthKey, PAYMENT_METHOD_LABELS } from "@/lib/format";
 import { useToast } from "@/components/ToastProvider";
 import { TransactionModal } from "@/components/TransactionModal";
 import { ReceiptModal } from "@/components/ReceiptModal";
+import { StatementImportModal } from "@/components/StatementImportModal";
 import type {
   AllocationMethodDTO,
   CategoryDTO,
@@ -45,6 +47,7 @@ export default function TransactionsPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editTx, setEditTx] = useState<TransactionDTO | null>(null);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -174,6 +177,15 @@ export default function TransactionsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setImportOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] text-xs sm:text-sm font-semibold transition-colors duration-200"
+          >
+            <FileSpreadsheet className="h-4 w-4 text-amber-500" aria-hidden="true" />
+            <span>Import Sao kê</span>
+          </button>
+
           <a
             href={`/api/export?month=${encodeURIComponent(range === "all" ? "all" : monthKey)}`}
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] text-xs sm:text-sm font-semibold transition-colors duration-200"
@@ -592,6 +604,12 @@ export default function TransactionsPage() {
         onSaved={handleSaved}
         categories={categories}
         buckets={activeMethod?.buckets ?? []}
+      />
+
+      <StatementImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={() => setReloadSeq((s) => s + 1)}
       />
     </div>
   );

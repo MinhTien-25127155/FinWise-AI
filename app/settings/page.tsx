@@ -11,6 +11,9 @@ import {
   Moon,
   Monitor,
   ShieldCheck,
+  Download,
+  Upload,
+  Smartphone,
 } from "lucide-react";
 import { useTheme, type ThemeChoice } from "@/components/ThemeProvider";
 import { useToast } from "@/components/ToastProvider";
@@ -145,6 +148,50 @@ export default function SettingsPage() {
             ? "Đã nạp dữ liệu mẫu thành công!"
             : "Đã xóa toàn bộ giao dịch!",
       });
+    }
+  };
+
+  const handleRestoreJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (
+      !window.confirm(
+        `Khôi phục dữ liệu từ tệp "${file.name}"? Dữ liệu giao dịch hiện tại của tài khoản sẽ được thay thế bằng bản sao lưu.`
+      )
+    ) {
+      e.target.value = "";
+      return;
+    }
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const res = await fetch("/api/backup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(parsed),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setReloadSeq((s) => s + 1);
+        pushToast({
+          tone: "success",
+          title: "Khôi phục dữ liệu JSON thành công!",
+          description: `Đã nạp ${data.restored.transactions} giao dịch, ${data.restored.recurringBills} hóa đơn định kỳ và ${data.restored.savingsGoals} mục tiêu.`,
+        });
+      } else {
+        pushToast({
+          tone: "danger",
+          title: "Lỗi khôi phục bản sao lưu",
+          description: data.error,
+        });
+      }
+    } catch {
+      pushToast({
+        tone: "danger",
+        title: "Tệp JSON không hợp lệ",
+      });
+    } finally {
+      e.target.value = "";
     }
   };
 
@@ -382,6 +429,54 @@ export default function SettingsPage() {
               </button>
             </div>
           ))}
+        </div>
+      </section>
+
+      {/* JSON Backup & Restore + PWA Install */}
+      <section className="surface-card rounded-[20px] p-5 space-y-4">
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div>
+            <h2 className="text-base font-bold tracking-tight">
+              Sao lưu &amp; Khôi phục JSON (Backup / Restore)
+            </h2>
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">
+              Xuất toàn bộ giao dịch, hóa đơn định kỳ, mục tiêu tiết kiệm, công nợ &amp; lịch sử AI thành 1 tệp `.json` duy nhất để lưu trữ hoặc chuyển máy an toàn.
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <a
+            href="/api/backup"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition-colors duration-200"
+          >
+            <Download className="h-4 w-4" aria-hidden="true" />
+            <span>Tải xuống bản sao lưu (.JSON)</span>
+          </a>
+          <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] text-sm font-semibold cursor-pointer transition-colors duration-200">
+            <Upload className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+            <span>Khôi phục từ tệp .JSON</span>
+            <input
+              type="file"
+              accept="application/json,.json"
+              onChange={handleRestoreJson}
+              className="sr-only"
+            />
+          </label>
+        </div>
+      </section>
+
+      {/* PWA Mobile Install Guide */}
+      <section className="surface-card rounded-[20px] p-5 flex items-start gap-3.5">
+        <div className="h-10 w-10 rounded-xl bg-blue-600/12 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+          <Smartphone className="h-5 w-5" aria-hidden="true" />
+        </div>
+        <div className="space-y-1">
+          <h2 className="text-sm font-bold">
+            Cài đặt như App điện thoại (PWA Ready)
+          </h2>
+          <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+            FinWise AI đã cấu hình sẵn Web App Manifest &amp; biểu tượng chuẩn. Trên <strong>Chrome/Edge (Android/Desktop)</strong> chọn biểu tượng <em>Cài đặt ứng dụng</em> trên thanh địa chỉ; trên <strong>Safari (iPhone/iPad)</strong> chọn <em>Chia sẻ → Thêm vào Màn hình chính</em> để mở nhanh trong 3 giây.
+          </p>
         </div>
       </section>
 

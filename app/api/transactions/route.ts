@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getActiveUserId } from "@/lib/auth";
 import { recalculateMonthFinance, getOrCreateProfile } from "@/lib/finance-sync";
 import { calculateAllocation, resolveBucketForCategory } from "@/lib/allocation-engine";
 import { getMonthBounds, getMonthKey } from "@/lib/format";
 
 export async function GET(request: NextRequest) {
   try {
+    const userId = await getActiveUserId();
     const { searchParams } = new URL(request.url);
     const range = searchParams.get("range") || "month"; // today | week | month | custom | all
     const monthKey = searchParams.get("month") || getMonthKey();
@@ -17,7 +19,7 @@ export async function GET(request: NextRequest) {
     const paymentMethod = searchParams.get("paymentMethod");
     const search = searchParams.get("search")?.trim();
 
-    const where: Record<string, unknown> = {};
+    const where: Record<string, unknown> = { userId };
 
     const now = new Date();
     if (range === "today") {
@@ -87,6 +89,7 @@ interface IncomingTxPayload {
 
 export async function POST(request: NextRequest) {
   try {
+    const userId = await getActiveUserId();
     const body = await request.json();
     const items: IncomingTxPayload[] = Array.isArray(body.items)
       ? body.items
@@ -99,7 +102,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const profile = await getOrCreateProfile();
+    const profile = await getOrCreateProfile(userId);
     const activeMethod = profile.activeMethodId
       ? await prisma.allocationMethod.findUnique({
           where: { id: profile.activeMethodId },
@@ -154,6 +157,7 @@ export async function POST(request: NextRequest) {
 
         const created = await prisma.transaction.create({
           data: {
+            userId,
             amount,
             type: "INCOME",
             description: item.description?.trim() || "Thu nhập mới",
@@ -182,6 +186,7 @@ export async function POST(request: NextRequest) {
 
         const created = await prisma.transaction.create({
           data: {
+            userId,
             amount,
             type: "EXPENSE",
             description: item.description?.trim() || "Chi tiêu mới",
@@ -201,6 +206,7 @@ export async function POST(request: NextRequest) {
         // TRANSFER
         const created = await prisma.transaction.create({
           data: {
+            userId,
             amount,
             type: "TRANSFER",
             description: item.description?.trim() || "Chuyển tiền giữa các hũ",
@@ -224,7 +230,7 @@ export async function POST(request: NextRequest) {
 
     let latestSync = null;
     for (const mKey of affectedMonths) {
-      const res = await recalculateMonthFinance(mKey);
+      const res = await recalculateMonthFinance(mKey, userId);
       if (mKey === currentMonthKey) latestSync = res;
     }
 

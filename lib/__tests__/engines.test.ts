@@ -8,6 +8,14 @@ import {
 } from "../allocation-engine";
 import { evaluateAlerts } from "../alert-engine";
 import { parseVietnameseTransactionsLocal } from "../ai-service";
+import { parseVietnameseReceiptText } from "../receipt-ocr";
+import { buildEndOfMonthForecast } from "../forecast-engine";
+import {
+  hashPassword,
+  verifyPassword,
+  createSessionToken,
+  verifySessionToken,
+} from "../auth";
 
 test("parseVietnameseAmount parses k, tr, m, compound, and formatted VND", () => {
   assert.equal(parseVietnameseAmount("50k"), 50_000);
@@ -163,4 +171,67 @@ test("resolveBucketForCategory maps categories across different methods", () => 
     sixJars
   );
   assert.equal(giveBucket?.id, "j-give");
+});
+
+test("parseVietnameseReceiptText extracts exact 334,000 VND total from noisy Vietnamese receipt OCR", () => {
+  const sampleOcr = `
+HOA DON THANH TOAN
+Ngay: 01/02/2022
+Sua tuoi duong den 28,000 1 28,000
+Yaourt dau 32,000 1 32,000
+Lipton go 40,000 1 40,000
+Tra lai vai 32,000 1 32,000
+Milo Dam 35,000 1 35,000
+Tong thanh tien 167,000
+VAT (100%) 167,000
+Tong cong 334,000
+Tien khach tra 334,000
+Tien thua 0
+Powered by POS365.VN
+  `;
+  const parsed = parseVietnameseReceiptText(
+    sampleOcr,
+    [
+      { id: "c-cafe", name: "Cafe & Giải khát", type: "EXPENSE", targetBucketType: "DISCRETIONARY" },
+      { id: "c-food", name: "Ăn uống", type: "EXPENSE", targetBucketType: "ESSENTIAL" },
+    ],
+    [
+      { id: "b-needs", name: "Nhu cầu thiết yếu", code: "NEEDS", percentage: 50, bucketType: "ESSENTIAL" },
+      { id: "b-wants", name: "Mong muốn & Hưởng thụ", code: "WANTS", percentage: 30, bucketType: "DISCRETIONARY" },
+    ]
+  );
+  assert.equal(parsed.amount, 334_000);
+  assert.equal(parsed.date, "2022-02-01");
+  assert.equal(parsed.categoryId, "c-cafe");
+  assert.equal(parsed.bucketId, "b-wants");
+  assert.equal(parsed.paymentMethod, "CASH");
+});
+
+test("buildEndOfMonthForecast produces full month series and projection", () => {
+  const result = buildEndOfMonthForecast({
+    monthKey: "2026-12",
+    asOfDate: new Date(2026, 11, 10),
+    totalIncome: 25_000_000,
+    targetSavingsPercent: 20,
+    transactions: [
+      { amount: 25_000_000, type: "INCOME", date: new Date(2026, 11, 1) },
+      { amount: 6_000_000, type: "EXPENSE", date: new Date(2026, 11, 2), categoryId: "c1", categoryName: "Nhà ở", bucketType: "ESSENTIAL" },
+      { amount: 2_000_000, type: "EXPENSE", date: new Date(2026, 11, 5), categoryId: "c2", categoryName: "Mua sắm", bucketType: "DISCRETIONARY" },
+    ],
+  });
+  assert.equal(result.dailySeries.length, 31);
+  assert.equal(result.targetSavingsAmount, 5_000_000);
+  assert.equal(result.currentNetBalance, 17_000_000);
+});
+
+test("auth password hashing and signed session tokens round-trip securely", () => {
+  const hashed = hashPassword("MatKhau123!");
+  assert.equal(verifyPassword("MatKhau123!", hashed), true);
+  assert.equal(verifyPassword("SaiMatKhau", hashed), false);
+
+  const token = createSessionToken({ id: "u1", email: "test@finwise.vn", name: "Test" });
+  const verified = verifySessionToken(token);
+  assert.equal(verified?.userId, "u1");
+  assert.equal(verified?.email, "test@finwise.vn");
+  assert.equal(verifySessionToken(`${token}tampered`), null);
 });

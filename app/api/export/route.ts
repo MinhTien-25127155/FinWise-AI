@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getActiveUserId } from "@/lib/auth";
 import { getMonthBounds, getMonthKey, PAYMENT_METHOD_LABELS } from "@/lib/format";
 
 function escapeCsvCell(value: string): string {
@@ -9,6 +10,7 @@ function escapeCsvCell(value: string): string {
 
 export async function GET(request: NextRequest) {
   try {
+    const userId = await getActiveUserId();
     const { searchParams } = new URL(request.url);
     const monthKey = searchParams.get("month") || getMonthKey();
     const { start, end } = getMonthBounds(monthKey);
@@ -16,8 +18,8 @@ export async function GET(request: NextRequest) {
     const transactions = await prisma.transaction.findMany({
       where:
         monthKey === "all"
-          ? undefined
-          : { date: { gte: start, lte: end } },
+          ? { userId }
+          : { userId, date: { gte: start, lte: end } },
       include: {
         category: true,
         bucket: true,

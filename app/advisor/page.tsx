@@ -9,17 +9,27 @@ import {
   Cpu,
   ShieldAlert,
   Lightbulb,
+  Trash2,
 } from "lucide-react";
 import { formatVND, getMonthKey } from "@/lib/format";
 import { HealthScoreRing } from "@/components/HealthScoreRing";
+import { MarkdownText } from "@/components/MarkdownText";
+import { useToast } from "@/components/ToastProvider";
 import type { DashboardPayload } from "@/types/finance";
 
 interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
-  mode?: "GEMINI" | "LOCAL_FALLBACK";
+  mode?: "GEMINI" | "LOCAL_FALLBACK" | string | null;
 }
+
+const WELCOME_MSG: ChatMessage = {
+  id: "welcome",
+  role: "assistant",
+  content:
+    "Xin chào! Tôi là **FinWise AI Coach** — Trợ lý tài chính cá nhân của bạn.\n\nTôi đã đọc dữ liệu thu chi, các hũ ngân sách và cảnh báo tháng này. Mọi hội thoại sẽ được **lưu tự động trong SQLite** để bạn xem lại bất cứ lúc nào.",
+};
 
 const QUICK_PROMPTS = [
   "Phân tích giúp tôi tháng này đang lãng phí tiền ở đâu nhất?",
@@ -29,27 +39,29 @@ const QUICK_PROMPTS = [
 ];
 
 export default function AdvisorPage() {
+  const { pushToast } = useToast();
   const [dashboard, setDashboard] = useState<DashboardPayload | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: "welcome",
-      role: "assistant",
-      content:
-        "Xin chào! Tôi là FinWise AI Coach — Trợ lý tài chính cá nhân của bạn. Tôi đã đọc dữ liệu thu chi, các hũ ngân sách và cảnh báo tháng này. Bạn muốn tôi phân tích khía cạnh nào trước?",
-    },
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>([WELCOME_MSG]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const msgSeqRef = useRef(0);
+  const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let cancelled = false;
     async function load() {
-      const res = await fetch(`/api/dashboard?month=${getMonthKey()}`, {
-        cache: "no-store",
-      });
-      if (res.ok && !cancelled) {
-        setDashboard(await res.json());
+      const [dashRes, histRes] = await Promise.all([
+        fetch(`/api/dashboard?month=${getMonthKey()}`, { cache: "no-store" }),
+        fetch("/api/ai/chat", { cache: "no-store" }),
+      ]);
+      if (dashRes.ok && !cancelled) {
+        setDashboard(await dashRes.json());
+      }
+      if (histRes.ok && !cancelled) {
+        const hist = await histRes.json();
+        if (Array.isArray(hist.messages) && hist.messages.length > 0) {
+          setMessages([WELCOME_MSG, ...hist.messages]);
+        }
       }
     }
     void load();
@@ -58,17 +70,17 @@ export default function AdvisorPage() {
     };
   }, []);
 
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages.length, sending]);
+
   const sendQuestion = async (text: string) => {
     const q = text.trim();
     if (!q || sending) return;
 
     msgSeqRef.current += 1;
-    const userMsg: ChatMessage = {
-      id: `u-${msgSeqRef.current}`,
-      role: "user",
-      content: q,
-    };
-    setMessages((prev) => [...prev, userMsg]);
+    const optimisticId = `u-${msgSeqRef.current}`;
+    setMessages((prev) => [...prev, { id: optimisticId, role: "user", content: q }]);
     setInput("");
     setSending(true);
 
@@ -86,7 +98,7 @@ export default function AdvisorPage() {
       setMessages((prev) => [
         ...prev,
         {
-          id: `a-${msgSeqRef.current}`,
+          id: data.assistantMessage?.id ?? `a-${msgSeqRef.current}`,
           role: "assistant",
           content: data.reply || "Xin lỗi, tôi chưa thể phân tích ngay lúc này.",
           mode: data.mode,
@@ -107,6 +119,15 @@ export default function AdvisorPage() {
     }
   };
 
+  const handleClearHistory = async () => {
+    if (!window.confirm("Xóa toàn bộ lịch sử trò chuyện với Trợ lý AI?")) return;
+    const res = await fetch("/api/ai/chat", { method: "DELETE" });
+    if (res.ok) {
+      setMessages([WELCOME_MSG]);
+      pushToast({ tone: "info", title: "Đã xóa lịch sử trò chuyện AI" });
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div>
@@ -114,7 +135,7 @@ export default function AdvisorPage() {
           Trợ Lý AI Cố Vấn Tài Chính (AI Coach)
         </h1>
         <p className="text-sm text-[var(--text-muted)] mt-1">
-          Chấm điểm Sức khỏe Tài chính (0–100) và tư vấn chiến lược chi tiêu dựa trên dữ liệu thực tế của bạn.
+          Chấm điểm Sức khỏe Tài chính (0–100), định dạng Markdown trực quan và tự động lưu lịch sử tư vấn.
         </p>
       </div>
 
@@ -221,7 +242,7 @@ export default function AdvisorPage() {
           aria-label="Khung chat cố vấn AI"
           className="lg:col-span-8 surface-card rounded-[20px] flex flex-col min-h-[560px] max-h-[76vh] overflow-hidden"
         >
-          <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between">
+          <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
             <div className="flex items-center gap-3">
               <div className="h-9 w-9 rounded-xl bg-blue-600/12 text-blue-600 dark:text-blue-400 flex items-center justify-center">
                 <Bot className="h-5 w-5" aria-hidden="true" />
@@ -230,11 +251,21 @@ export default function AdvisorPage() {
                 <p className="text-sm font-bold">FinWise AI Financial Coach</p>
                 <p className="text-[11px] text-[var(--text-muted)]">
                   {dashboard?.profile.hasGeminiKey
-                    ? "Đã kết nối Google Gemini 2.5 Flash"
-                    : "Chế độ Cố vấn Định lượng Local (hoạt động không cần API Key)"}
+                    ? "Đã kết nối Google Gemini 2.5 Flash · Lưu lịch sử SQLite"
+                    : "Chế độ Cố vấn Định lượng Local · Lưu lịch sử SQLite"}
                 </p>
               </div>
             </div>
+            {messages.length > 1 && (
+              <button
+                type="button"
+                onClick={handleClearHistory}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--border-subtle)] hover:bg-rose-500/10 hover:text-rose-600 text-xs font-semibold text-[var(--text-muted)] transition-colors"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Xóa lịch sử
+              </button>
+            )}
           </div>
 
           {/* Messages */}
@@ -247,13 +278,17 @@ export default function AdvisorPage() {
                 }`}
               >
                 <div
-                  className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
+                  className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                     m.role === "user"
                       ? "bg-blue-600 text-white rounded-br-sm shadow-xs"
                       : "bg-[var(--bg-surface-solid)] text-[var(--text-primary)] border border-[var(--border-subtle)] rounded-bl-sm shadow-xs"
                   }`}
                 >
-                  {m.content}
+                  {m.role === "assistant" ? (
+                    <MarkdownText content={m.content} />
+                  ) : (
+                    <p className="whitespace-pre-wrap">{m.content}</p>
+                  )}
                   {m.mode && (
                     <div className="mt-2 pt-1.5 border-t border-[var(--border-subtle)] flex items-center gap-1.5 text-[10px] text-[var(--text-muted)]">
                       <Cpu className="h-3 w-3" aria-hidden="true" />
@@ -275,6 +310,7 @@ export default function AdvisorPage() {
                 </div>
               </div>
             )}
+            <div ref={bottomRef} />
           </div>
 
           {/* Quick Prompts */}

@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getActiveUserId } from "@/lib/auth";
 import { recalculateMonthFinance } from "@/lib/finance-sync";
 import { getMonthKey } from "@/lib/format";
 
 export async function GET(request: NextRequest) {
   try {
+    const userId = await getActiveUserId();
     const { searchParams } = new URL(request.url);
     const monthKey = searchParams.get("month") || getMonthKey();
-    const sync = await recalculateMonthFinance(monthKey);
+    const sync = await recalculateMonthFinance(monthKey, userId);
     return NextResponse.json({
       alerts: sync.alerts,
       evaluation: sync.evaluation,
@@ -23,16 +25,17 @@ export async function GET(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   try {
+    const userId = await getActiveUserId();
     const body = await request.json();
     if (body.markAllRead) {
       const monthKey = body.monthKey || getMonthKey();
       await prisma.alert.updateMany({
-        where: { monthKey },
+        where: { userId, monthKey },
         data: { isRead: true },
       });
     } else if (body.id) {
-      await prisma.alert.update({
-        where: { id: body.id },
+      await prisma.alert.updateMany({
+        where: { id: body.id, userId },
         data: { isRead: body.isRead ?? true },
       });
     }

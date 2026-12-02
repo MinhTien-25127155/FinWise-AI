@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getActiveUserId } from "@/lib/auth";
 import { getOrCreateProfile } from "@/lib/finance-sync";
 import { parseTransactionsWithAI } from "@/lib/ai-service";
 
 export async function POST(request: NextRequest) {
   try {
+    const userId = await getActiveUserId();
     const body = await request.json();
     const text = String(body.text || "").trim();
     if (!text) {
@@ -14,7 +16,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const profile = await getOrCreateProfile();
+    const profile = await getOrCreateProfile(userId);
     const [categories, activeMethod] = await Promise.all([
       prisma.category.findMany(),
       profile.activeMethodId

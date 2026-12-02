@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getActiveUserId } from "@/lib/auth";
 import { getOrCreateProfile, recalculateMonthFinance } from "@/lib/finance-sync";
 import { seedDatabase } from "@/lib/seed-service";
 import { resolveBucketForCategory } from "@/lib/allocation-engine";
@@ -7,7 +8,8 @@ import { getMonthKey } from "@/lib/format";
 
 export async function GET() {
   try {
-    const profile = await getOrCreateProfile();
+    const userId = await getActiveUserId();
+    const profile = await getOrCreateProfile(userId);
     const categories = await prisma.category.findMany({
       orderBy: [{ type: "asc" }, { name: "asc" }],
     });
@@ -35,10 +37,11 @@ export async function GET() {
 
 export async function PATCH(request: NextRequest) {
   try {
+    const userId = await getActiveUserId();
     const body = await request.json();
 
     if (body.action === "createCategory") {
-      const profile = await getOrCreateProfile();
+      const profile = await getOrCreateProfile(userId);
       const activeMethod = profile.activeMethodId
         ? await prisma.allocationMethod.findUnique({
             where: { id: profile.activeMethodId },
@@ -56,7 +59,7 @@ export async function PATCH(request: NextRequest) {
           name: String(body.name || "Danh mục mới").trim(),
           type: body.type === "INCOME" ? "INCOME" : "EXPENSE",
           icon: body.icon || "Tag",
-          color: body.color || "#6366F1",
+          color: body.color || "#2563EB",
           targetBucketType,
           defaultBucketId: mapped?.id ?? null,
         },
@@ -85,11 +88,11 @@ export async function PATCH(request: NextRequest) {
     }
 
     const updated = await prisma.userProfile.update({
-      where: { id: "default-user" },
+      where: { id: userId },
       data: updateData,
     });
 
-    await recalculateMonthFinance(getMonthKey());
+    await recalculateMonthFinance(getMonthKey(), userId);
 
     return NextResponse.json({
       profile: {
@@ -114,17 +117,17 @@ export async function PATCH(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const userId = await getActiveUserId();
     const body = await request.json();
     if (body.action === "seedDemo") {
-      const result = await seedDatabase({ reset: true });
+      const result = await seedDatabase({ reset: true, userId });
       return NextResponse.json({ ok: true, result });
     }
 
     if (body.action === "clearData") {
-      await prisma.alert.deleteMany();
-      await prisma.transactionAllocation.deleteMany();
-      await prisma.transaction.deleteMany();
-      await recalculateMonthFinance(getMonthKey());
+      await prisma.alert.deleteMany({ where: { userId } });
+      await prisma.transaction.deleteMany({ where: { userId } });
+      await recalculateMonthFinance(getMonthKey(), userId);
       return NextResponse.json({ ok: true, cleared: true });
     }
 
