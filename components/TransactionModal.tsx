@@ -1,0 +1,567 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import { ModalDialog } from "./ModalDialog";
+import { formatVND, parseVietnameseAmount } from "@/lib/format";
+import { calculateAllocation } from "@/lib/allocation-engine";
+import type {
+  AllocationMethodDTO,
+  BucketDTO,
+  CategoryDTO,
+  TransactionDTO,
+} from "@/types/finance";
+import { Sparkles, Check, AlertCircle } from "lucide-react";
+
+interface TransactionModalProps {
+  open: boolean;
+  onClose: () => void;
+  onSaved: (
+    alerts?: Array<{ severity: string; title: string; message: string }>
+  ) => void;
+  categories: CategoryDTO[];
+  activeMethod: AllocationMethodDTO | null;
+  editTx?: TransactionDTO | null;
+  defaultType?: "INCOME" | "EXPENSE";
+}
+
+function TransactionForm({
+  onClose,
+  onSaved,
+  categories,
+  activeMethod,
+  editTx,
+  defaultType,
+}: Omit<TransactionModalProps, "open"> & { defaultType: "INCOME" | "EXPENSE" }) {
+  const buckets: BucketDTO[] = useMemo(
+    () => activeMethod?.buckets ?? [],
+    [activeMethod]
+  );
+
+  const initialType: "INCOME" | "EXPENSE" = editTx
+    ? editTx.type === "INCOME"
+      ? "INCOME"
+      : "EXPENSE"
+    : defaultType;
+  const initialFirstCat = categories.find((c) => c.type === initialType);
+
+  const [type, setType] = useState<"INCOME" | "EXPENSE">(initialType);
+  const [amountInput, setAmountInput] = useState(
+    editTx ? String(Math.round(editTx.amount)) : ""
+  );
+  const [description, setDescription] = useState(editTx?.description ?? "");
+  const [categoryId, setCategoryId] = useState(
+    editTx ? (editTx.categoryId ?? "") : (initialFirstCat?.id ?? "")
+  );
+  const [bucketId, setBucketId] = useState(
+    editTx
+      ? (editTx.bucketId ?? "")
+      : (initialFirstCat?.defaultBucketId ?? buckets[0]?.id ?? "")
+  );
+  const [paymentMethod, setPaymentMethod] = useState(
+    editTx?.paymentMethod || "BANK_TRANSFER"
+  );
+  const [date, setDate] = useState(() =>
+    editTx
+      ? new Date(editTx.date).toISOString().slice(0, 10)
+      : new Date().toISOString().slice(0, 10)
+  );
+  const [note, setNote] = useState(editTx?.note ?? "");
+  const [autoAllocate, setAutoAllocate] = useState(
+    editTx ? editTx.isAllocated : true
+  );
+  const [customPercentages, setCustomPercentages] = useState<
+    Record<string, number>
+  >(() => {
+    const defaults: Record<string, number> = {};
+    for (const b of buckets) defaults[b.id] = b.percentage;
+    return defaults;
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const filteredCategories = useMemo(
+    () => categories.filter((c) => c.type === type),
+    [categories, type]
+  );
+
+  const handleTypeChange = (nextType: "INCOME" | "EXPENSE") => {
+    setType(nextType);
+    const firstCat = categories.find((c) => c.type === nextType);
+    setCategoryId(firstCat?.id ?? "");
+    if (nextType === "EXPENSE") {
+      setBucketId(firstCat?.defaultBucketId ?? buckets[0]?.id ?? "");
+    }
+  };
+
+  const handleCategoryChange = (nextCatId: string) => {
+    setCategoryId(nextCatId);
+    if (type === "EXPENSE") {
+      const cat = categories.find((c) => c.id === nextCatId);
+      if (
+        cat?.defaultBucketId &&
+        buckets.some((b) => b.id === cat.defaultBucketId)
+      ) {
+        setBucketId(cat.defaultBucketId);
+      }
+    }
+  };
+
+  const parsedAmount = useMemo(() => {
+    return parseVietnameseAmount(amountInput) ?? 0;
+  }, [amountInput]);
+
+  const percentageTotal = useMemo(() => {
+    return (
+      Math.round(
+        buckets.reduce(
+          (sum, b) => sum + (customPercentages[b.id] ?? b.percentage),
+          0
+        ) * 10
+      ) / 10
+    );
+  }, [buckets, customPercentages]);
+
+  const allocationPreview = useMemo(() => {
+    if (type !== "INCOME" || parsedAmount <= 0 || buckets.length === 0) return [];
+    const adjustedBuckets = buckets.map((b) => ({
+      ...b,
+      percentage: customPercentages[b.id] ?? b.percentage,
+    }));
+    return calculateAllocation(parsedAmount, adjustedBuckets);
+  }, [type, parsedAmount, buckets, customPercentages]);
+
+  const resetPercentages = () => {
+    const defaults: Record<string, number> = {};
+    for (const b of buckets) defaults[b.id] = b.percentage;
+    setCustomPercentages(defaults);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (parsedAmount <= 0) {
+      setError("Vui lòng nhập số tiền hợp lệ (VD: 50k, 1.5tr, 10000000).");
+      return;
+    }
+
+    if (
+      type === "INCOME" &&
+      !editTx &&
+      autoAllocate &&
+      Math.abs(percentageTotal - 100) > 0.1
+    ) {
+      setError(
+        `Tổng tỷ lệ phân bổ đang là ${percentageTotal}%, vui lòng chỉnh đúng 100%.`
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const payload: Record<string, unknown> = {
+        amount: parsedAmount,
+        type,
+        description:
+          description.trim() ||
+          (type === "INCOME" ? "Thu nhập mới" : "Chi tiêu mới"),
+        categoryId: categoryId || null,
+        bucketId: type === "EXPENSE" ? bucketId || null : null,
+        paymentMethod,
+        date,
+        note: note.trim() || null,
+        autoAllocate: type === "INCOME" ? autoAllocate : false,
+      };
+
+      if (type === "INCOME" && autoAllocate && !editTx) {
+        payload.allocations = allocationPreview.map((a) => ({
+          bucketId: a.bucketId,
+          percentage: a.percentage,
+          amount: a.amount,
+        }));
+      }
+
+      const url = editTx
+        ? `/api/transactions/${editTx.id}`
+        : "/api/transactions";
+      const method = editTx ? "PATCH" : "POST";
+
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Không thể lưu giao dịch.");
+        return;
+      }
+
+      onSaved(data.alerts);
+      onClose();
+    } catch {
+      setError("Lỗi kết nối máy chủ.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
+        <button
+          type="button"
+          onClick={() => handleTypeChange("EXPENSE")}
+          className={`py-2 px-3 rounded-lg text-sm font-semibold transition-all ${
+            type === "EXPENSE"
+              ? "bg-rose-600 text-white shadow-sm"
+              : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          }`}
+        >
+          Chi tiêu (Expense)
+        </button>
+        <button
+          type="button"
+          onClick={() => handleTypeChange("INCOME")}
+          className={`py-2 px-3 rounded-lg text-sm font-semibold transition-all ${
+            type === "INCOME"
+              ? "bg-emerald-600 text-white shadow-sm"
+              : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          }`}
+        >
+          Thu nhập (Income)
+        </button>
+      </div>
+
+      <div>
+        <div className="flex items-center justify-between mb-1.5">
+          <label htmlFor="tx-amount" className="text-sm font-medium">
+            Số tiền (VNĐ) <span className="text-rose-500">*</span>
+          </label>
+          {parsedAmount > 0 && (
+            <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 tabular-nums">
+              = {formatVND(parsedAmount)}
+            </span>
+          )}
+        </div>
+        <input
+          id="tx-amount"
+          name="amount"
+          type="text"
+          required
+          autoFocus
+          placeholder="VD: 50k, 1.5tr, 10000000"
+          value={amountInput}
+          onChange={(e) => setAmountInput(e.target.value)}
+          className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-base font-semibold tabular-nums focus:outline-2 focus:outline-indigo-500"
+        />
+        <div className="flex flex-wrap gap-1.5 mt-2">
+          {(type === "INCOME"
+            ? ["3tr", "10tr", "15tr", "25tr"]
+            : ["50k", "150k", "500k", "1.5tr"]
+          ).map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => setAmountInput(preset)}
+              className="text-xs px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)] font-medium transition-colors"
+            >
+              {preset}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="sm:col-span-2">
+          <label htmlFor="tx-desc" className="block text-sm font-medium mb-1">
+            Mô tả giao dịch
+          </label>
+          <input
+            id="tx-desc"
+            name="description"
+            type="text"
+            placeholder={
+              type === "INCOME"
+                ? "VD: Lương tháng, Thưởng dự án..."
+                : "VD: Ăn trưa, Đổ xăng, Mua sắm..."
+            }
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm focus:outline-2 focus:outline-indigo-500"
+          />
+        </div>
+        <div>
+          <label htmlFor="tx-date" className="block text-sm font-medium mb-1">
+            Ngày giao dịch
+          </label>
+          <input
+            id="tx-date"
+            name="date"
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm focus:outline-2 focus:outline-indigo-500"
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label htmlFor="tx-cat" className="block text-sm font-medium mb-1">
+            Danh mục
+          </label>
+          <select
+            id="tx-cat"
+            name="categoryId"
+            value={categoryId}
+            onChange={(e) => handleCategoryChange(e.target.value)}
+            className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm focus:outline-2 focus:outline-indigo-500"
+          >
+            {filteredCategories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label htmlFor="tx-pm" className="block text-sm font-medium mb-1">
+            Phương thức thanh toán
+          </label>
+          <select
+            id="tx-pm"
+            name="paymentMethod"
+            value={paymentMethod}
+            onChange={(e) => setPaymentMethod(e.target.value)}
+            className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm focus:outline-2 focus:outline-indigo-500"
+          >
+            <option value="BANK_TRANSFER">Chuyển khoản</option>
+            <option value="CASH">Tiền mặt</option>
+            <option value="E_WALLET">Ví điện tử (MoMo/ZaloPay)</option>
+            <option value="CREDIT_CARD">Thẻ tín dụng</option>
+          </select>
+        </div>
+      </div>
+
+      {type === "EXPENSE" && (
+        <div>
+          <label htmlFor="tx-bucket" className="block text-sm font-medium mb-1">
+            Trừ vào Hũ tài chính
+          </label>
+          <select
+            id="tx-bucket"
+            name="bucketId"
+            value={bucketId}
+            onChange={(e) => setBucketId(e.target.value)}
+            className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm focus:outline-2 focus:outline-indigo-500"
+          >
+            {buckets.map((b) => {
+              const remaining = b.allocatedAmount - b.spentAmount;
+              return (
+                <option key={b.id} value={b.id}>
+                  {b.name} ({b.percentage}% — Còn {formatVND(remaining)})
+                </option>
+              );
+            })}
+          </select>
+        </div>
+      )}
+
+      {type === "INCOME" && !editTx && buckets.length > 0 && (
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              <Sparkles
+                className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                aria-hidden="true"
+              />
+              <span className="text-sm font-bold">
+                Bảng Xem trước Phân bổ Thu nhập ({activeMethod?.name})
+              </span>
+            </div>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={resetPercentages}
+                className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline font-medium"
+              >
+                Mặc định
+              </button>
+              <label className="inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoAllocate}
+                  onChange={(e) => setAutoAllocate(e.target.checked)}
+                  className="rounded"
+                />
+                <span>Tự động chia vào hũ</span>
+              </label>
+            </div>
+          </div>
+
+          {autoAllocate && (
+            <>
+              <div className="space-y-2">
+                {buckets.map((b) => {
+                  const pct = customPercentages[b.id] ?? b.percentage;
+                  const previewItem = allocationPreview.find(
+                    (p) => p.bucketId === b.id
+                  );
+                  return (
+                    <div
+                      key={b.id}
+                      className="flex items-center justify-between gap-3 rounded-lg bg-[var(--bg-surface)] px-3 py-2 border border-[var(--border-subtle)]"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: b.color }}
+                        />
+                        <span className="text-xs font-medium truncate">
+                          {b.name}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          step={1}
+                          aria-label={`Tỷ lệ phần trăm cho ${b.name}`}
+                          value={pct}
+                          onChange={(e) =>
+                            setCustomPercentages((prev) => ({
+                              ...prev,
+                              [b.id]: Math.max(
+                                0,
+                                Math.min(100, Number(e.target.value) || 0)
+                              ),
+                            }))
+                          }
+                          className="w-16 rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2 py-1 text-xs text-right tabular-nums"
+                        />
+                        <span className="text-xs text-[var(--text-secondary)]">
+                          %
+                        </span>
+                        <span className="text-xs font-bold tabular-nums w-28 text-right text-emerald-600 dark:text-emerald-400">
+                          +{formatVND(previewItem?.amount ?? 0)}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="flex items-center justify-between text-xs pt-1">
+                <span className="text-[var(--text-secondary)]">
+                  Tổng tỷ lệ phân bổ:
+                </span>
+                <span
+                  className={`font-bold tabular-nums ${
+                    Math.abs(percentageTotal - 100) <= 0.1
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-rose-600 dark:text-rose-400"
+                  }`}
+                >
+                  {percentageTotal}% / 100%
+                </span>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      <div>
+        <label htmlFor="tx-note" className="block text-sm font-medium mb-1">
+          Ghi chú (tùy chọn)
+        </label>
+        <input
+          id="tx-note"
+          name="note"
+          type="text"
+          placeholder="Thêm chi tiết hóa đơn hoặc ghi nhớ..."
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2 text-sm focus:outline-2 focus:outline-indigo-500"
+        />
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-400"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <div className="flex items-center justify-end gap-2.5 pt-2">
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-4 py-2.5 rounded-xl border border-[var(--border-strong)] text-sm font-medium hover:bg-[var(--bg-subtle)] transition-colors"
+        >
+          Hủy
+        </button>
+        <button
+          type="submit"
+          disabled={submitting}
+          className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white shadow-sm transition-colors duration-200 disabled:opacity-60 ${
+            type === "INCOME"
+              ? "bg-emerald-600 hover:bg-emerald-700"
+              : "bg-blue-600 hover:bg-blue-700"
+          }`}
+        >
+          <Check className="h-4 w-4" aria-hidden="true" />
+          <span>
+            {submitting
+              ? "Đang lưu..."
+              : editTx
+                ? "Lưu thay đổi"
+                : type === "INCOME" && autoAllocate
+                  ? "Áp dụng phân bổ ngay"
+                  : "Lưu giao dịch"}
+          </span>
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function TransactionModal({
+  open,
+  onClose,
+  onSaved,
+  categories,
+  activeMethod,
+  editTx,
+  defaultType = "EXPENSE",
+}: TransactionModalProps) {
+  return (
+    <ModalDialog
+      open={open}
+      onClose={onClose}
+      title={editTx ? "Chỉnh sửa giao dịch" : "Ghi nhận giao dịch mới"}
+      subtitle={
+        defaultType === "INCOME" || editTx?.type === "INCOME"
+          ? `Tự động phân bổ thu nhập theo ${activeMethod?.name ?? "quy tắc đang bật"}`
+          : "Ghi chép chi tiêu và trừ trực tiếp vào hũ tài chính"
+      }
+      maxWidth="680px"
+    >
+      {open && (
+        <TransactionForm
+          key={`${editTx?.id ?? "new"}-${defaultType}-${activeMethod?.id ?? ""}`}
+          onClose={onClose}
+          onSaved={onSaved}
+          categories={categories}
+          activeMethod={activeMethod}
+          editTx={editTx}
+          defaultType={defaultType}
+        />
+      )}
+    </ModalDialog>
+  );
+}

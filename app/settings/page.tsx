@@ -1,0 +1,417 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import {
+  Save,
+  RotateCcw,
+  Trash2,
+  Plus,
+  KeyRound,
+  Sun,
+  Moon,
+  Monitor,
+  ShieldCheck,
+} from "lucide-react";
+import { useTheme, type ThemeChoice } from "@/components/ThemeProvider";
+import { useToast } from "@/components/ToastProvider";
+import { formatVND } from "@/lib/format";
+import type { CategoryDTO } from "@/types/finance";
+
+export default function SettingsPage() {
+  const { choice, setTheme } = useTheme();
+  const { pushToast } = useToast();
+
+  const [name, setName] = useState("Minh Anh");
+  const [monthlyIncomeGoal, setMonthlyIncomeGoal] = useState(25000000);
+  const [minSavingsRatePercent, setMinSavingsRatePercent] = useState(20);
+  const [geminiApiKey, setGeminiApiKey] = useState("");
+  const [hasCustomApiKey, setHasCustomApiKey] = useState(false);
+  const [envHasApiKey, setEnvHasApiKey] = useState(false);
+  const [categories, setCategories] = useState<CategoryDTO[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [reloadSeq, setReloadSeq] = useState(0);
+
+  // New category form
+  const [newCatName, setNewCatName] = useState("");
+  const [newCatType, setNewCatType] = useState<"EXPENSE" | "INCOME">("EXPENSE");
+  const [newCatBucketType, setNewCatBucketType] = useState("DISCRETIONARY");
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      const res = await fetch("/api/settings", { cache: "no-store" });
+      if (res.ok && !cancelled) {
+        const json = await res.json();
+        setName(json.profile.name);
+        setMonthlyIncomeGoal(json.profile.monthlyIncomeGoal);
+        setMinSavingsRatePercent(json.profile.minSavingsRatePercent);
+        setHasCustomApiKey(json.profile.hasCustomApiKey);
+        setEnvHasApiKey(json.profile.envHasApiKey);
+        setCategories(json.categories ?? []);
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadSeq]);
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const payload: Record<string, unknown> = {
+        name,
+        monthlyIncomeGoal,
+        minSavingsRatePercent,
+      };
+      if (geminiApiKey.trim()) {
+        payload.geminiApiKey = geminiApiKey.trim();
+      }
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        setGeminiApiKey("");
+        setReloadSeq((s) => s + 1);
+        pushToast({
+          tone: "success",
+          title: "Đã lưu cài đặt cá nhân",
+        });
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCreateCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCatName.trim()) return;
+    const res = await fetch("/api/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "createCategory",
+        name: newCatName.trim(),
+        type: newCatType,
+        targetBucketType: newCatBucketType,
+      }),
+    });
+    if (res.ok) {
+      setNewCatName("");
+      setReloadSeq((s) => s + 1);
+      pushToast({
+        tone: "success",
+        title: `Đã thêm danh mục "${newCatName.trim()}"`,
+      });
+    }
+  };
+
+  const handleDeleteCategory = async (cat: CategoryDTO) => {
+    const res = await fetch("/api/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "deleteCategory",
+        categoryId: cat.id,
+      }),
+    });
+    if (res.ok) {
+      setReloadSeq((s) => s + 1);
+      pushToast({ tone: "info", title: `Đã xóa danh mục "${cat.name}"` });
+    }
+  };
+
+  const handleDataAction = async (action: "seedDemo" | "clearData") => {
+    const confirmText =
+      action === "seedDemo"
+        ? "Nạp lại toàn bộ dữ liệu mẫu (sẽ thay thế các giao dịch hiện tại)?"
+        : "Xóa toàn bộ lịch sử giao dịch và cảnh báo hiện có?";
+    if (!window.confirm(confirmText)) return;
+
+    const res = await fetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    if (res.ok) {
+      setReloadSeq((s) => s + 1);
+      pushToast({
+        tone: "success",
+        title:
+          action === "seedDemo"
+            ? "Đã nạp dữ liệu mẫu thành công!"
+            : "Đã xóa toàn bộ giao dịch!",
+      });
+    }
+  };
+
+  return (
+    <div className="space-y-6 max-w-4xl">
+      <div>
+        <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight">
+          Cài Đặt Hệ Thống
+        </h1>
+        <p className="text-sm text-[var(--text-muted)] mt-1">
+          Thiết lập mục tiêu thu nhập, tỷ lệ tiết kiệm, giao diện, danh mục và dữ liệu mẫu.
+        </p>
+      </div>
+
+      {/* Security & Privacy Assurance */}
+      <section className="surface-card rounded-[20px] p-4.5 flex items-center gap-3.5 border-emerald-500/25 bg-emerald-500/[0.04]">
+        <div className="h-10 w-10 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+          <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+        </div>
+        <div>
+          <h2 className="text-sm font-bold text-emerald-800 dark:text-emerald-300">
+            Kiến trúc Local-First &amp; Bảo mật Dữ liệu
+          </h2>
+          <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">
+            Toàn bộ lịch sử giao dịch và ngân sách được lưu trực tiếp trong cơ sở dữ liệu SQLite cục bộ. Khi dùng chế độ Local Fallback, không có dữ liệu nào rời khỏi máy của bạn.
+          </p>
+        </div>
+      </section>
+
+      {/* Theme Selector */}
+      <section className="surface-card rounded-[20px] p-5 space-y-3.5">
+        <h2 className="text-base font-bold tracking-tight">
+          Giao diện (Light / Dark Mode)
+        </h2>
+        <div className="grid grid-cols-3 gap-3">
+          {(
+            [
+              { value: "system", label: "Theo hệ thống", Icon: Monitor },
+              { value: "light", label: "Sáng (Light)", Icon: Sun },
+              { value: "dark", label: "Tối (Dark)", Icon: Moon },
+            ] as Array<{
+              value: ThemeChoice;
+              label: string;
+              Icon: typeof Sun;
+            }>
+          ).map(({ value, label, Icon }) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setTheme(value)}
+              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border text-sm font-semibold transition-colors duration-200 ${
+                choice === value
+                  ? "border-blue-600 bg-blue-600/10 text-blue-700 dark:text-blue-300"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)]"
+              }`}
+            >
+              <Icon className="h-4 w-4" aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* Profile, Goals & API Key */}
+      <form
+        onSubmit={handleSaveProfile}
+        className="surface-card rounded-[20px] p-5 space-y-4"
+      >
+        <h2 className="text-base font-bold tracking-tight">
+          Mục tiêu Tài chính &amp; AI Key
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label htmlFor="st-name" className="block text-xs font-semibold mb-1.5">
+              Tên hiển thị
+            </label>
+            <input
+              id="st-name"
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3.5 py-2.5 text-sm"
+            />
+          </div>
+          <div>
+            <label htmlFor="st-goal" className="block text-xs font-semibold mb-1.5">
+              Mục tiêu thu nhập tháng ({formatVND(monthlyIncomeGoal)})
+            </label>
+            <input
+              id="st-goal"
+              type="number"
+              min={0}
+              step={500000}
+              value={monthlyIncomeGoal}
+              onChange={(e) => setMonthlyIncomeGoal(Number(e.target.value) || 0)}
+              className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3.5 py-2.5 text-sm tabular-nums"
+            />
+          </div>
+          <div>
+            <label htmlFor="st-sav" className="block text-xs font-semibold mb-1.5">
+              Tỷ lệ tiết kiệm tối thiểu (%)
+            </label>
+            <input
+              id="st-sav"
+              type="number"
+              min={1}
+              max={90}
+              value={minSavingsRatePercent}
+              onChange={(e) =>
+                setMinSavingsRatePercent(Number(e.target.value) || 20)
+              }
+              className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3.5 py-2.5 text-sm tabular-nums"
+            />
+          </div>
+        </div>
+
+        <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <label
+              htmlFor="st-apikey"
+              className="text-xs font-semibold flex items-center gap-1.5"
+            >
+              <KeyRound
+                className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400"
+                aria-hidden="true"
+              />
+              <span>Google Gemini API Key (Tùy chọn)</span>
+            </label>
+            <span
+              className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
+                hasCustomApiKey || envHasApiKey
+                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                  : "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+              }`}
+            >
+              {hasCustomApiKey || envHasApiKey
+                ? "Đã cấu hình Gemini API"
+                : "Đang chạy Local Smart Fallback"}
+            </span>
+          </div>
+          <input
+            id="st-apikey"
+            type="password"
+            value={geminiApiKey}
+            onChange={(e) => setGeminiApiKey(e.target.value)}
+            placeholder={
+              hasCustomApiKey
+                ? "Đã lưu key (nhập mới nếu muốn thay thế)"
+                : "Dán AIza... nếu muốn bật Gemini 2.5 Flash & OCR ảnh hóa đơn"
+            }
+            className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3.5 py-2.5 text-sm"
+          />
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition-colors duration-200"
+          >
+            <Save className="h-4 w-4" aria-hidden="true" />
+            <span>{saving ? "Đang lưu..." : "Lưu cài đặt"}</span>
+          </button>
+        </div>
+      </form>
+
+      {/* Category Management */}
+      <section className="surface-card rounded-[20px] p-5 space-y-4">
+        <h2 className="text-base font-bold tracking-tight">
+          Quản lý Danh mục Thu / Chi
+        </h2>
+
+        <form onSubmit={handleCreateCategory} className="flex flex-wrap gap-2.5">
+          <input
+            type="text"
+            placeholder="Tên danh mục mới..."
+            value={newCatName}
+            onChange={(e) => setNewCatName(e.target.value)}
+            className="flex-1 min-w-[180px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3.5 py-2.5 text-sm"
+          />
+          <select
+            aria-label="Loại danh mục"
+            value={newCatType}
+            onChange={(e) =>
+              setNewCatType(e.target.value === "INCOME" ? "INCOME" : "EXPENSE")
+            }
+            className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-2.5 text-sm font-medium"
+          >
+            <option value="EXPENSE">Chi tiêu</option>
+            <option value="INCOME">Thu nhập</option>
+          </select>
+          {newCatType === "EXPENSE" && (
+            <select
+              aria-label="Hũ mặc định cho danh mục"
+              value={newCatBucketType}
+              onChange={(e) => setNewCatBucketType(e.target.value)}
+              className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-2.5 text-sm font-medium"
+            >
+              <option value="ESSENTIAL">Nhóm Thiết yếu</option>
+              <option value="DISCRETIONARY">Nhóm Hưởng thụ</option>
+              <option value="SAVINGS">Nhóm Tiết kiệm</option>
+              <option value="GIVE">Nhóm Cho đi</option>
+            </select>
+          )}
+          <button
+            type="submit"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition-colors duration-200"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>Thêm</span>
+          </button>
+        </form>
+
+        <div className="flex flex-wrap gap-2">
+          {categories.map((c) => (
+            <div
+              key={c.id}
+              className="inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] px-3.5 py-1.5 text-xs shadow-xs"
+            >
+              <span
+                className="h-2.5 w-2.5 rounded-full"
+                style={{ backgroundColor: c.color }}
+              />
+              <span className="font-semibold">{c.name}</span>
+              <span className="text-[11px] text-[var(--text-muted)]">
+                ({c.type === "INCOME" ? "Thu" : "Chi"})
+              </span>
+              <button
+                type="button"
+                onClick={() => handleDeleteCategory(c)}
+                aria-label={`Xóa danh mục ${c.name}`}
+                className="text-[var(--text-muted)] hover:text-rose-600 ml-0.5 transition-colors"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Demo Data & Reset */}
+      <section className="surface-card rounded-[20px] p-5 space-y-3">
+        <h2 className="text-base font-bold tracking-tight">
+          Quản lý Dữ liệu (Demo &amp; Reset)
+        </h2>
+        <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+          Khôi phục nhanh bộ dữ liệu mẫu Việt Nam (25tr thu nhập, 17 giao dịch chi tiêu, kích hoạt sẵn cảnh báo Xài quá độ &amp; Tiết kiệm chưa đủ) hoặc xóa sạch để bắt đầu ghi chép mới.
+        </p>
+        <div className="flex flex-wrap gap-3 pt-1">
+          <button
+            type="button"
+            onClick={() => handleDataAction("seedDemo")}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition-colors duration-200"
+          >
+            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            <span>Nạp dữ liệu mẫu (Demo Data)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDataAction("clearData")}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-sm font-semibold transition-colors duration-200"
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            <span>Xóa dữ liệu giao dịch</span>
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}

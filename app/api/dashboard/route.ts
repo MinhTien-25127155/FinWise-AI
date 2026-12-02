@@ -1,0 +1,122 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { recalculateMonthFinance } from "@/lib/finance-sync";
+import { seedDatabase } from "@/lib/seed-service";
+import { getMonthBounds, getMonthKey } from "@/lib/format";
+
+export async function GET(request: NextRequest) {
+  try {
+    // Ensure database is initialized with methods & categories if completely empty
+    const methodCount = await prisma.allocationMethod.count();
+    if (methodCount === 0) {
+      await seedDatabase({ reset: false });
+    }
+
+    const { searchParams } = new URL(request.url);
+    const monthKey = searchParams.get("month") || getMonthKey();
+
+    const sync = await recalculateMonthFinance(monthKey);
+    const [categories, methods] = await Promise.all([
+      prisma.category.findMany({ orderBy: [{ type: "asc" }, { name: "asc" }] }),
+      prisma.allocationMethod.findMany({
+        include: { buckets: { orderBy: { sortOrder: "asc" } } },
+        orderBy: { isSystem: "desc" },
+      }),
+    ]);
+
+    // Build 4-month trend chart data ending at monthKey
+    const [year, month] = monthKey.split("-").map(Number);
+    const monthlyTrend: Array<{
+      month: string;
+      label: string;
+      income: number;
+      expense: number;
+      savings: number;
+    }> = [];
+
+    for (let offset = 3; offset >= 0; offset--) {
+      const d = new Date(year, month - 1 - offset, 1);
+      const mKey = getMonthKey(d);
+      const { start, end } = getMonthBounds(mKey);
+      const txs = await prisma.transaction.findMany({
+        where: { date: { gte: start, lte: end } },
+        select: { amount: true, type: true },
+      });
+      const inc = txs
+        .filter((t) => t.type === "INCOME")
+        .reduce((s, t) => s + t.amount, 0);
+      const exp = txs
+        .filter((t) => t.type === "EXPENSE")
+        .reduce((s, t) => s + t.amount, 0);
+      monthlyTrend.push({
+        month: mKey,
+        label: `T${d.getMonth() + 1}/${String(d.getFullYear()).slice(-2)}`,
+        income: inc,
+        expense: exp,
+        savings: Math.max(0, inc - exp),
+      });
+    }
+
+    // Category expense breakdown for current month
+    const catTotalsMap = new Map<
+      string,
+      { name: string; color: string; total: number }
+    >();
+    for (const tx of sync.monthTransactions) {
+      if (tx.type !== "EXPENSE") continue;
+      const catName = tx.category?.name ?? "Chi tiêu khác";
+      const catColor = tx.category?.color ?? "#64748B";
+      const existing = catTotalsMap.get(catName);
+      if (existing) {
+        existing.total += tx.amount;
+      } else {
+        catTotalsMap.set(catName, { name: catName, color: catColor, total: tx.amount });
+      }
+    }
+    const categoryBreakdown = Array.from(catTotalsMap.values()).sort(
+      (a, b) => b.total - a.total
+    );
+
+    return NextResponse.json({
+      monthKey,
+      profile: {
+        id: sync.profile.id,
+        name: sync.profile.name,
+        currency: sync.profile.currency,
+        monthlyIncomeGoal: sync.profile.monthlyIncomeGoal,
+        minSavingsRatePercent: sync.profile.minSavingsRatePercent,
+        activeMethodId: sync.profile.activeMethodId,
+        hasGeminiKey: Boolean(
+          sync.profile.geminiApiKey?.trim() || process.env.GEMINI_API_KEY?.trim()
+        ),
+      },
+      activeMethod: sync.activeMethod,
+      methods,
+      categories,
+      kpis: {
+        totalIncome: sync.totalIncome,
+        totalExpense: sync.totalExpense,
+        netSavings: sync.evaluation.netSavings,
+        actualSavingsRate: sync.evaluation.actualSavingsRate,
+        targetSavingsPercent: sync.evaluation.targetSavingsPercent,
+        targetSavingsAmount: sync.evaluation.targetSavingsAmount,
+        savingsGap: sync.evaluation.savingsGap,
+        dailyCutNeeded: sync.evaluation.dailyCutNeeded,
+        dailySafeToSpend: sync.evaluation.dailySafeToSpend,
+        remainingDays: sync.evaluation.remainingDays,
+        monthTimeRatio: sync.evaluation.monthTimeRatio,
+      },
+      healthScore: sync.evaluation.healthScore,
+      alerts: sync.alerts,
+      recentTransactions: sync.monthTransactions.slice(0, 8),
+      monthlyTrend,
+      categoryBreakdown,
+    });
+  } catch (error) {
+    console.error("GET /api/dashboard error:", error);
+    return NextResponse.json(
+      { error: "Không thể tải dữ liệu tổng quan." },
+      { status: 500 }
+    );
+  }
+}

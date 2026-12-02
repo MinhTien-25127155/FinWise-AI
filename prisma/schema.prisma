@@ -1,0 +1,105 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model UserProfile {
+  id                    String   @id @default("default-user")
+  name                  String   @default("Minh Anh")
+  currency              String   @default("VND")
+  monthlyIncomeGoal     Float    @default(25000000)
+  minSavingsRatePercent Float    @default(20)
+  activeMethodId        String?
+  geminiApiKey          String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+}
+
+model AllocationMethod {
+  id          String   @id @default(cuid())
+  code        String   @unique // "50_30_20", "6_JARS", "PAY_YOURSELF_FIRST", "80_20", "CUSTOM"
+  name        String
+  description String
+  isSystem    Boolean  @default(true)
+  buckets     Bucket[]
+}
+
+model Bucket {
+  id                String                  @id @default(cuid())
+  methodId          String
+  method            AllocationMethod        @relation(fields: [methodId], references: [id], onDelete: Cascade)
+  name              String
+  code              String
+  percentage        Float
+  bucketType        String                  // "ESSENTIAL" | "DISCRETIONARY" | "SAVINGS" | "INVESTMENT" | "GIVE"
+  color             String
+  icon              String
+  sortOrder         Int                     @default(0)
+  allocatedAmount   Float                   @default(0)
+  spentAmount       Float                   @default(0)
+  categories        Category[]
+  transactions      Transaction[]           @relation("PrimaryBucket")
+  incomingTransfers Transaction[]           @relation("TransferTargetBucket")
+  allocations       TransactionAllocation[]
+
+  @@unique([methodId, code])
+}
+
+model Category {
+  id                  String        @id @default(cuid())
+  name                String
+  type                String        // "INCOME" | "EXPENSE"
+  icon                String
+  color               String
+  targetBucketType    String        @default("ESSENTIAL") // "ESSENTIAL" | "DISCRETIONARY" | "SAVINGS" | "INVESTMENT" | "GIVE"
+  preferredBucketCode String?
+  defaultBucketId     String?
+  defaultBucket       Bucket?       @relation(fields: [defaultBucketId], references: [id], onDelete: SetNull)
+  transactions        Transaction[]
+}
+
+model Transaction {
+  id                 String                  @id @default(cuid())
+  amount             Float
+  type               String                  // "INCOME" | "EXPENSE" | "TRANSFER"
+  description        String
+  note               String?
+  paymentMethod      String                  @default("BANK_TRANSFER") // "CASH" | "BANK_TRANSFER" | "E_WALLET" | "CREDIT_CARD"
+  date               DateTime                @default(now())
+  categoryId         String?
+  category           Category?               @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  bucketId           String?
+  bucket             Bucket?                 @relation("PrimaryBucket", fields: [bucketId], references: [id], onDelete: SetNull)
+  toBucketId         String?
+  toBucket           Bucket?                 @relation("TransferTargetBucket", fields: [toBucketId], references: [id], onDelete: SetNull)
+  isAllocated        Boolean                 @default(false)
+  allocations        TransactionAllocation[]
+  createdAt          DateTime                @default(now())
+}
+
+model TransactionAllocation {
+  id            String      @id @default(cuid())
+  transactionId String
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  bucketId      String
+  bucket        Bucket      @relation(fields: [bucketId], references: [id], onDelete: Cascade)
+  percentage    Float
+  amount        Float
+}
+
+model Alert {
+  id         String   @id @default(cuid())
+  type       String   // "OVERSPEND_THRESHOLD" | "BURN_RATE" | "ANOMALY" | "UNDER_SAVING" | "SAVINGS_BREACH" | "DEFICIT"
+  severity   String   // "INFO" | "WARNING" | "DANGER" | "CRITICAL"
+  title      String
+  message    String
+  actionHint String?
+  bucketId   String?
+  isRead     Boolean  @default(false)
+  monthKey   String   // "YYYY-MM"
+  createdAt  DateTime @default(now())
+}
