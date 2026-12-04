@@ -30,7 +30,7 @@ const WELCOME_MSG: ChatMessage = {
   id: "welcome",
   role: "assistant",
   content:
-    "Xin chào! Tôi là **FinWise AI Coach** — Trợ lý tài chính cá nhân của bạn.\n\nTôi đã đọc dữ liệu thu chi, các hũ ngân sách và cảnh báo tháng này. Mọi hội thoại sẽ được **lưu tự động trong SQLite** để bạn xem lại bất cứ lúc nào.",
+    "Xin chào! Tôi là **FinWise AI Coach** — Trợ lý tài chính cá nhân của bạn.\n\nTôi đã đọc dữ liệu thu chi, các hũ ngân sách và cảnh báo tháng này. Mọi hội thoại sẽ được **lưu tự động trên Cloud DB** để bạn xem lại trên mọi thiết bị.",
 };
 
 const QUICK_PROMPTS = [
@@ -330,8 +330,8 @@ export default function AdvisorPage() {
                 <p className="text-sm font-bold truncate">FinWise AI Coach</p>
                 <p className="text-[11px] text-[var(--text-muted)] truncate">
                   {dashboard?.profile.hasGeminiKey
-                    ? "Gemini 2.5 Flash · Lưu SQLite"
-                    : "Cố vấn Định lượng Local · Lưu SQLite"}
+                    ? "Gemini 2.5 Flash · Cloud Sync"
+                    : "Cố vấn Định lượng · Cloud Sync"}
                 </p>
               </div>
             </div>

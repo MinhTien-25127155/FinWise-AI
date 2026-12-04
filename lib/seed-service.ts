@@ -3,15 +3,18 @@ import { calculateAllocation, resolveBucketForCategory } from "./allocation-engi
 import { getMonthKey } from "./format";
 import { recalculateMonthFinance } from "./finance-sync";
 import { hashPassword } from "./auth";
+import { ensureUserWallets } from "./wallet-service";
 
 export const DEMO_EMAIL = "demo@finwise.vn";
 export const DEMO_PASSWORD = "123456";
 
-export async function ensureSystemMethodsAndCategories() {
-  const existingMethods = await prisma.allocationMethod.count();
+export async function ensureSystemMethodsAndCategories(userId: string = "default-user") {
+  const existingMethods = await prisma.allocationMethod.count({ where: { userId } });
   if (existingMethods === 0) {
-    await createDefaultMethodsAndCategories();
+    await createDefaultMethodsAndCategories(userId);
   }
+  await ensureUserWallets(userId);
+
   // Ensure demo account exists for 1-click Demo Login (idempotent on cold start)
   await prisma.user.upsert({
     where: { email: DEMO_EMAIL },
@@ -25,9 +28,10 @@ export async function ensureSystemMethodsAndCategories() {
   });
 }
 
-async function createDefaultMethodsAndCategories() {
+async function createDefaultMethodsAndCategories(userId: string) {
   const method503020 = await prisma.allocationMethod.create({
     data: {
+      userId,
       code: "50_30_20",
       name: "Quy tắc 50/30/20",
       description:
@@ -40,7 +44,7 @@ async function createDefaultMethodsAndCategories() {
             code: "NEEDS",
             percentage: 50,
             bucketType: "ESSENTIAL",
-            color: "#2563EB",
+            color: "#0284C7",
             icon: "Home",
             sortOrder: 1,
           },
@@ -58,7 +62,7 @@ async function createDefaultMethodsAndCategories() {
             code: "SAVINGS",
             percentage: 20,
             bucketType: "SAVINGS",
-            color: "#10B981",
+            color: "#0D9488",
             icon: "PiggyBank",
             sortOrder: 3,
           },
@@ -70,6 +74,7 @@ async function createDefaultMethodsAndCategories() {
 
   await prisma.allocationMethod.create({
     data: {
+      userId,
       code: "6_JARS",
       name: "Quy tắc 6 Chiếc Lọ (6 Jars)",
       description:
@@ -77,8 +82,8 @@ async function createDefaultMethodsAndCategories() {
       isSystem: true,
       buckets: {
         create: [
-          { name: "Chi tiêu thiết yếu (NEC)", code: "NEC", percentage: 55, bucketType: "ESSENTIAL", color: "#2563EB", icon: "Home", sortOrder: 1 },
-          { name: "Tiết kiệm dài hạn (LTSS)", code: "LTSS", percentage: 10, bucketType: "SAVINGS", color: "#10B981", icon: "PiggyBank", sortOrder: 2 },
+          { name: "Chi tiêu thiết yếu (NEC)", code: "NEC", percentage: 55, bucketType: "ESSENTIAL", color: "#0284C7", icon: "Home", sortOrder: 1 },
+          { name: "Tiết kiệm dài hạn (LTSS)", code: "LTSS", percentage: 10, bucketType: "SAVINGS", color: "#0D9488", icon: "PiggyBank", sortOrder: 2 },
           { name: "Giáo dục & Phát triển (EDU)", code: "EDU", percentage: 10, bucketType: "DISCRETIONARY", color: "#8B5CF6", icon: "GraduationCap", sortOrder: 3 },
           { name: "Hưởng thụ (PLAY)", code: "PLAY", percentage: 10, bucketType: "DISCRETIONARY", color: "#F59E0B", icon: "Sparkles", sortOrder: 4 },
           { name: "Tự do tài chính (FFA)", code: "FFA", percentage: 10, bucketType: "INVESTMENT", color: "#06B6D4", icon: "TrendingUp", sortOrder: 5 },
@@ -90,6 +95,7 @@ async function createDefaultMethodsAndCategories() {
 
   await prisma.allocationMethod.create({
     data: {
+      userId,
       code: "PAY_YOURSELF_FIRST",
       name: "Trả cho mình trước (Pay Yourself First)",
       description:
@@ -97,8 +103,8 @@ async function createDefaultMethodsAndCategories() {
       isSystem: true,
       buckets: {
         create: [
-          { name: "Tiết kiệm & Đầu tư bắt buộc", code: "PYF_SAVE", percentage: 25, bucketType: "SAVINGS", color: "#10B981", icon: "ShieldCheck", sortOrder: 1 },
-          { name: "Quỹ Chi tiêu sinh hoạt", code: "PYF_SPEND", percentage: 75, bucketType: "ESSENTIAL", color: "#2563EB", icon: "Wallet", sortOrder: 2 },
+          { name: "Tiết kiệm & Đầu tư bắt buộc", code: "PYF_SAVE", percentage: 25, bucketType: "SAVINGS", color: "#0D9488", icon: "ShieldCheck", sortOrder: 1 },
+          { name: "Quỹ Chi tiêu sinh hoạt", code: "PYF_SPEND", percentage: 75, bucketType: "ESSENTIAL", color: "#0284C7", icon: "Wallet", sortOrder: 2 },
         ],
       },
     },
@@ -106,6 +112,7 @@ async function createDefaultMethodsAndCategories() {
 
   await prisma.allocationMethod.create({
     data: {
+      userId,
       code: "80_20",
       name: "Quy tắc 80/20",
       description:
@@ -113,8 +120,8 @@ async function createDefaultMethodsAndCategories() {
       isSystem: true,
       buckets: {
         create: [
-          { name: "Tiết kiệm cố định", code: "SAVE_20", percentage: 20, bucketType: "SAVINGS", color: "#10B981", icon: "PiggyBank", sortOrder: 1 },
-          { name: "Chi tiêu linh hoạt", code: "SPEND_80", percentage: 80, bucketType: "ESSENTIAL", color: "#6366F1", icon: "ShoppingBag", sortOrder: 2 },
+          { name: "Tiết kiệm cố định", code: "SAVE_20", percentage: 20, bucketType: "SAVINGS", color: "#0D9488", icon: "PiggyBank", sortOrder: 1 },
+          { name: "Chi tiêu linh hoạt", code: "SPEND_80", percentage: 80, bucketType: "ESSENTIAL", color: "#0284C7", icon: "ShoppingBag", sortOrder: 2 },
         ],
       },
     },
@@ -122,6 +129,7 @@ async function createDefaultMethodsAndCategories() {
 
   await prisma.allocationMethod.create({
     data: {
+      userId,
       code: "CUSTOM",
       name: "Tùy chỉnh (Custom Allocation)",
       description:
@@ -129,10 +137,10 @@ async function createDefaultMethodsAndCategories() {
       isSystem: false,
       buckets: {
         create: [
-          { name: "Thiết yếu thực tế", code: "C_NEEDS", percentage: 45, bucketType: "ESSENTIAL", color: "#2563EB", icon: "Home", sortOrder: 1 },
+          { name: "Thiết yếu thực tế", code: "C_NEEDS", percentage: 45, bucketType: "ESSENTIAL", color: "#0284C7", icon: "Home", sortOrder: 1 },
           { name: "Quỹ Mục tiêu / Mua nhà", code: "C_GOAL", percentage: 15, bucketType: "SAVINGS", color: "#06B6D4", icon: "Target", sortOrder: 2 },
           { name: "Hưởng thụ & Giải trí", code: "C_WANTS", percentage: 20, bucketType: "DISCRETIONARY", color: "#F59E0B", icon: "Sparkles", sortOrder: 3 },
-          { name: "Tiết kiệm dự phòng", code: "C_SAVE", percentage: 20, bucketType: "SAVINGS", color: "#10B981", icon: "PiggyBank", sortOrder: 4 },
+          { name: "Tiết kiệm dự phòng", code: "C_SAVE", percentage: 20, bucketType: "SAVINGS", color: "#0D9488", icon: "PiggyBank", sortOrder: 4 },
         ],
       },
     },
@@ -143,25 +151,23 @@ async function createDefaultMethodsAndCategories() {
   const savingsBucket = method503020.buckets.find((b) => b.code === "SAVINGS")!;
 
   const categoryDefs = [
-    { name: "Lương chính", type: "INCOME", icon: "Briefcase", color: "#10B981", targetBucketType: "SAVINGS", preferredBucketCode: null, defaultBucketId: null },
-    { name: "Freelance & Thưởng", type: "INCOME", icon: "Laptop", color: "#06B6D4", targetBucketType: "SAVINGS", preferredBucketCode: null, defaultBucketId: null },
-    { name: "Thu nhập khác", type: "INCOME", icon: "Coins", color: "#34D399", targetBucketType: "SAVINGS", preferredBucketCode: null, defaultBucketId: null },
-    { name: "Nhà ở & Hóa đơn", type: "EXPENSE", icon: "Home", color: "#2563EB", targetBucketType: "ESSENTIAL", preferredBucketCode: "NEC", defaultBucketId: needsBucket.id },
-    { name: "Ăn uống", type: "EXPENSE", icon: "Utensils", color: "#6366F1", targetBucketType: "ESSENTIAL", preferredBucketCode: "NEC", defaultBucketId: needsBucket.id },
-    { name: "Di chuyển", type: "EXPENSE", icon: "Car", color: "#0EA5E9", targetBucketType: "ESSENTIAL", preferredBucketCode: "NEC", defaultBucketId: needsBucket.id },
-    { name: "Sức khỏe", type: "EXPENSE", icon: "HeartPulse", color: "#14B8A6", targetBucketType: "ESSENTIAL", preferredBucketCode: "NEC", defaultBucketId: needsBucket.id },
-    { name: "Cafe & Giải khát", type: "EXPENSE", icon: "Coffee", color: "#F59E0B", targetBucketType: "DISCRETIONARY", preferredBucketCode: "PLAY", defaultBucketId: wantsBucket.id },
-    { name: "Mua sắm & Hưởng thụ", type: "EXPENSE", icon: "ShoppingBag", color: "#F97316", targetBucketType: "DISCRETIONARY", preferredBucketCode: "PLAY", defaultBucketId: wantsBucket.id },
-    { name: "Giải trí", type: "EXPENSE", icon: "Gamepad2", color: "#EF4444", targetBucketType: "DISCRETIONARY", preferredBucketCode: "PLAY", defaultBucketId: wantsBucket.id },
-    { name: "Giáo dục & Phát triển", type: "EXPENSE", icon: "GraduationCap", color: "#8B5CF6", targetBucketType: "DISCRETIONARY", preferredBucketCode: "EDU", defaultBucketId: wantsBucket.id },
-    { name: "Cho đi & Quà tặng", type: "EXPENSE", icon: "Gift", color: "#EC4899", targetBucketType: "GIVE", preferredBucketCode: "GIVE", defaultBucketId: wantsBucket.id },
-    { name: "Tiết kiệm & Đầu tư", type: "EXPENSE", icon: "PiggyBank", color: "#10B981", targetBucketType: "SAVINGS", preferredBucketCode: "FFA", defaultBucketId: savingsBucket.id },
-    { name: "Chi tiêu khác", type: "EXPENSE", icon: "CircleEllipsis", color: "#64748B", targetBucketType: "DISCRETIONARY", preferredBucketCode: "PLAY", defaultBucketId: wantsBucket.id },
+    { userId, name: "Lương chính", type: "INCOME", icon: "Briefcase", color: "#10B981", targetBucketType: "SAVINGS", preferredBucketCode: null, defaultBucketId: null },
+    { userId, name: "Freelance & Thưởng", type: "INCOME", icon: "Laptop", color: "#06B6D4", targetBucketType: "SAVINGS", preferredBucketCode: null, defaultBucketId: null },
+    { userId, name: "Thu nhập khác", type: "INCOME", icon: "Coins", color: "#34D399", targetBucketType: "SAVINGS", preferredBucketCode: null, defaultBucketId: null },
+    { userId, name: "Nhà ở & Hóa đơn", type: "EXPENSE", icon: "Home", color: "#0284C7", targetBucketType: "ESSENTIAL", preferredBucketCode: "NEC", defaultBucketId: needsBucket.id },
+    { userId, name: "Ăn uống", type: "EXPENSE", icon: "Utensils", color: "#6366F1", targetBucketType: "ESSENTIAL", preferredBucketCode: "NEC", defaultBucketId: needsBucket.id },
+    { userId, name: "Di chuyển", type: "EXPENSE", icon: "Car", color: "#0EA5E9", targetBucketType: "ESSENTIAL", preferredBucketCode: "NEC", defaultBucketId: needsBucket.id },
+    { userId, name: "Sức khỏe", type: "EXPENSE", icon: "HeartPulse", color: "#14B8A6", targetBucketType: "ESSENTIAL", preferredBucketCode: "NEC", defaultBucketId: needsBucket.id },
+    { userId, name: "Cafe & Giải khát", type: "EXPENSE", icon: "Coffee", color: "#F59E0B", targetBucketType: "DISCRETIONARY", preferredBucketCode: "PLAY", defaultBucketId: wantsBucket.id },
+    { userId, name: "Mua sắm & Hưởng thụ", type: "EXPENSE", icon: "ShoppingBag", color: "#F97316", targetBucketType: "DISCRETIONARY", preferredBucketCode: "PLAY", defaultBucketId: wantsBucket.id },
+    { userId, name: "Giải trí", type: "EXPENSE", icon: "Gamepad2", color: "#EF4444", targetBucketType: "DISCRETIONARY", preferredBucketCode: "PLAY", defaultBucketId: wantsBucket.id },
+    { userId, name: "Giáo dục & Phát triển", type: "EXPENSE", icon: "GraduationCap", color: "#8B5CF6", targetBucketType: "DISCRETIONARY", preferredBucketCode: "EDU", defaultBucketId: wantsBucket.id },
+    { userId, name: "Cho đi & Quà tặng", type: "EXPENSE", icon: "Gift", color: "#EC4899", targetBucketType: "GIVE", preferredBucketCode: "GIVE", defaultBucketId: wantsBucket.id },
+    { userId, name: "Tiết kiệm & Đầu tư", type: "EXPENSE", icon: "PiggyBank", color: "#0D9488", targetBucketType: "SAVINGS", preferredBucketCode: "FFA", defaultBucketId: savingsBucket.id },
+    { userId, name: "Chi tiêu khác", type: "EXPENSE", icon: "CircleEllipsis", color: "#64748B", targetBucketType: "DISCRETIONARY", preferredBucketCode: "PLAY", defaultBucketId: wantsBucket.id },
   ];
 
-  for (const def of categoryDefs) {
-    await prisma.category.create({ data: def });
-  }
+  await prisma.category.createMany({ data: categoryDefs });
 
   return method503020;
 }
@@ -171,28 +177,19 @@ export async function seedDatabase(
 ) {
   const userId = options.userId || "default-user";
 
-  if (options.reset && userId === "default-user") {
+  if (options.reset) {
     await prisma.chatMessage.deleteMany({ where: { userId } });
     await prisma.recurringBill.deleteMany({ where: { userId } });
     await prisma.savingsGoal.deleteMany({ where: { userId } });
     await prisma.debtRecord.deleteMany({ where: { userId } });
     await prisma.alert.deleteMany({ where: { userId } });
-    await prisma.transactionAllocation.deleteMany();
+    await prisma.categoryRule.deleteMany({ where: { userId } });
     await prisma.transaction.deleteMany({ where: { userId } });
-    await prisma.category.deleteMany();
-    await prisma.bucket.deleteMany();
-    await prisma.allocationMethod.deleteMany();
-    await prisma.userProfile.deleteMany({ where: { id: userId } });
-  } else if (options.reset) {
-    await prisma.chatMessage.deleteMany({ where: { userId } });
-    await prisma.recurringBill.deleteMany({ where: { userId } });
-    await prisma.savingsGoal.deleteMany({ where: { userId } });
-    await prisma.debtRecord.deleteMany({ where: { userId } });
-    await prisma.alert.deleteMany({ where: { userId } });
-    await prisma.transaction.deleteMany({ where: { userId } });
+    await prisma.category.deleteMany({ where: { userId } });
+    await prisma.allocationMethod.deleteMany({ where: { userId } });
   }
 
-  await ensureSystemMethodsAndCategories();
+  await ensureSystemMethodsAndCategories(userId);
 
   const existingTx = await prisma.transaction.count({ where: { userId } });
   if (existingTx > 0 && !options.reset) {
@@ -200,7 +197,7 @@ export async function seedDatabase(
   }
 
   const method503020 = await prisma.allocationMethod.findUnique({
-    where: { code: "50_30_20" },
+    where: { userId_code: { userId, code: "50_30_20" } },
     include: { buckets: { orderBy: { sortOrder: "asc" } } },
   });
   if (!method503020) throw new Error("Missing 50_30_20 method");
@@ -209,7 +206,7 @@ export async function seedDatabase(
     where: { id: userId },
     create: {
       id: userId,
-      name: "Minh Anh",
+      name: userId === "default-user" ? "Minh Anh" : "Người dùng",
       currency: "VND",
       monthlyIncomeGoal: 25000000,
       minSavingsRatePercent: 20,
@@ -222,7 +219,7 @@ export async function seedDatabase(
     },
   });
 
-  const categories = await prisma.category.findMany();
+  const categories = await prisma.category.findMany({ where: { userId } });
   const catByName = new Map(categories.map((c) => [c.name, c]));
   const needsBucket = method503020.buckets.find((b) => b.code === "NEEDS")!;
   const wantsBucket = method503020.buckets.find((b) => b.code === "WANTS")!;

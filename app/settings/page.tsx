@@ -14,11 +14,16 @@ import {
   Download,
   Upload,
   Smartphone,
+  Wallet,
+  Sparkles,
+  Send,
+  Bell,
 } from "lucide-react";
 import { useTheme, type ThemeChoice } from "@/components/ThemeProvider";
 import { useToast } from "@/components/ToastProvider";
+import { IconBadge } from "@/components/IconBadge";
 import { formatVND } from "@/lib/format";
-import type { CategoryDTO } from "@/types/finance";
+import type { CategoryDTO, CategoryRuleDTO, WalletDTO } from "@/types/finance";
 
 export default function SettingsPage() {
   const { choice, setTheme } = useTheme();
@@ -31,6 +36,21 @@ export default function SettingsPage() {
   const [hasCustomApiKey, setHasCustomApiKey] = useState(false);
   const [envHasApiKey, setEnvHasApiKey] = useState(false);
   const [categories, setCategories] = useState<CategoryDTO[]>([]);
+  const [wallets, setWallets] = useState<WalletDTO[]>([]);
+  const [walletDrafts, setWalletDrafts] = useState<
+    Record<string, { name: string; initialBalance: number }>
+  >({});
+  const [savingWalletId, setSavingWalletId] = useState<string | null>(null);
+  const [learnedRules, setLearnedRules] = useState<CategoryRuleDTO[]>([]);
+
+  // Telegram Bot settings
+  const [telegramBotToken, setTelegramBotToken] = useState("");
+  const [hasTelegramToken, setHasTelegramToken] = useState(false);
+  const [telegramChatId, setTelegramChatId] = useState("");
+  const [telegramDigestEnabled, setTelegramDigestEnabled] = useState(false);
+  const [savingTelegram, setSavingTelegram] = useState(false);
+  const [testingTelegram, setTestingTelegram] = useState(false);
+
   const [saving, setSaving] = useState(false);
   const [reloadSeq, setReloadSeq] = useState(0);
 
@@ -50,7 +70,18 @@ export default function SettingsPage() {
         setMinSavingsRatePercent(json.profile.minSavingsRatePercent);
         setHasCustomApiKey(json.profile.hasCustomApiKey);
         setEnvHasApiKey(json.profile.envHasApiKey);
+        setHasTelegramToken(Boolean(json.profile.hasTelegramToken));
+        setTelegramChatId(json.profile.telegramChatId ?? "");
+        setTelegramDigestEnabled(Boolean(json.profile.telegramDigestEnabled));
         setCategories(json.categories ?? []);
+        const ws: WalletDTO[] = json.wallets ?? [];
+        setWallets(ws);
+        setWalletDrafts(
+          Object.fromEntries(
+            ws.map((w) => [w.id, { name: w.name, initialBalance: w.initialBalance }])
+          )
+        );
+        setLearnedRules(json.learnedRules ?? []);
       }
     }
     void load();
@@ -124,6 +155,98 @@ export default function SettingsPage() {
     if (res.ok) {
       setReloadSeq((s) => s + 1);
       pushToast({ tone: "info", title: `Đã xóa danh mục "${cat.name}"` });
+    }
+  };
+
+  const handleSaveWallet = async (wallet: WalletDTO) => {
+    const draft = walletDrafts[wallet.id];
+    if (!draft) return;
+    setSavingWalletId(wallet.id);
+    try {
+      const res = await fetch("/api/wallets", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: wallet.id,
+          name: draft.name,
+          initialBalance: draft.initialBalance,
+        }),
+      });
+      if (res.ok) {
+        setReloadSeq((s) => s + 1);
+        pushToast({
+          tone: "success",
+          title: `Đã cập nhật ví "${draft.name}"`,
+        });
+      }
+    } finally {
+      setSavingWalletId(null);
+    }
+  };
+
+  const handleDeleteRule = async (rule: CategoryRuleDTO) => {
+    const res = await fetch("/api/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "deleteRule", ruleId: rule.id }),
+    });
+    if (res.ok) {
+      setReloadSeq((s) => s + 1);
+      pushToast({
+        tone: "info",
+        title: `Đã quên quy tắc "${rule.keyword}"`,
+      });
+    }
+  };
+
+  const handleSaveTelegram = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingTelegram(true);
+    try {
+      const payload: Record<string, unknown> = {
+        telegramChatId: telegramChatId.trim(),
+        telegramDigestEnabled,
+      };
+      if (telegramBotToken.trim()) {
+        payload.telegramBotToken = telegramBotToken.trim();
+      }
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        setTelegramBotToken("");
+        setReloadSeq((s) => s + 1);
+        pushToast({
+          tone: "success",
+          title: "Đã lưu cấu hình Telegram Bot",
+        });
+      }
+    } finally {
+      setSavingTelegram(false);
+    }
+  };
+
+  const handleTestTelegram = async () => {
+    setTestingTelegram(true);
+    try {
+      const res = await fetch("/api/telegram/test", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        pushToast({
+          tone: "success",
+          title: "Đã gửi tin nhắn thử tới Telegram!",
+        });
+      } else {
+        pushToast({
+          tone: "danger",
+          title: "Gửi Telegram thất bại",
+          description: data.error || "Hãy kiểm tra lại Bot Token & Chat ID.",
+        });
+      }
+    } finally {
+      setTestingTelegram(false);
     }
   };
 
@@ -213,10 +336,10 @@ export default function SettingsPage() {
         </div>
         <div>
           <h2 className="text-sm font-bold text-emerald-800 dark:text-emerald-300">
-            Kiến trúc Local-First &amp; Bảo mật Dữ liệu
+            Cloud Sync · Neon PostgreSQL &amp; Phiên Đăng Nhập Bảo Mật
           </h2>
           <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">
-            Toàn bộ lịch sử giao dịch và ngân sách được lưu trực tiếp trong cơ sở dữ liệu SQLite cục bộ. Khi dùng chế độ Local Fallback, không có dữ liệu nào rời khỏi máy của bạn.
+            Toàn bộ giao dịch, ví tiền, hũ ngân sách và quy tắc AI được tách biệt hoàn toàn theo từng tài khoản, bảo vệ bằng cookie phiên mã hóa HMAC và đồng bộ trực tiếp giữa điện thoại &amp; máy tính.
           </p>
         </div>
       </section>
@@ -355,6 +478,251 @@ export default function SettingsPage() {
           >
             <Save className="h-4 w-4" aria-hidden="true" />
             <span>{saving ? "Đang lưu..." : "Lưu cài đặt"}</span>
+          </button>
+        </div>
+      </form>
+
+      {/* Multi-Wallet Balances Management */}
+      <section id="wallets" className="surface-card rounded-[20px] p-5 space-y-4 scroll-mt-20">
+        <div className="flex items-center gap-2.5">
+          <span className="h-9 w-9 rounded-xl bg-teal-500/12 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
+            <Wallet className="h-4.5 w-4.5" aria-hidden="true" />
+          </span>
+          <div>
+            <h2 className="text-base font-bold tracking-tight">
+              Quản lý Ví &amp; Số Dư Ban Đầu
+            </h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              Nhập số dư thực tế ban đầu của từng ví — số dư hiện tại sẽ tự động cộng/trừ theo giao dịch.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {wallets.map((w) => {
+            const draft = walletDrafts[w.id] ?? {
+              name: w.name,
+              initialBalance: w.initialBalance,
+            };
+            return (
+              <div
+                key={w.id}
+                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] p-3.5 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <IconBadge
+                      name={w.icon}
+                      color={w.color}
+                      size={16}
+                      className="h-9 w-9 rounded-xl shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold truncate">{w.name}</p>
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        Hiện tại:{" "}
+                        <strong
+                          className={`tabular-nums ${
+                            w.currentBalance < 0
+                              ? "text-rose-600 dark:text-rose-400"
+                              : "text-emerald-600 dark:text-emerald-400"
+                          }`}
+                        >
+                          {formatVND(w.currentBalance)}
+                        </strong>
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2">
+                  <input
+                    type="text"
+                    aria-label={`Tên ví ${w.name}`}
+                    value={draft.name}
+                    onChange={(e) =>
+                      setWalletDrafts((prev) => ({
+                        ...prev,
+                        [w.id]: { ...draft, name: e.target.value },
+                      }))
+                    }
+                    className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-semibold"
+                  />
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      step={100000}
+                      aria-label={`Số dư ban đầu của ${w.name}`}
+                      value={draft.initialBalance}
+                      onChange={(e) =>
+                        setWalletDrafts((prev) => ({
+                          ...prev,
+                          [w.id]: {
+                            ...draft,
+                            initialBalance: Number(e.target.value) || 0,
+                          },
+                        }))
+                      }
+                      className="flex-1 min-w-0 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-bold tabular-nums"
+                    />
+                    <button
+                      type="button"
+                      disabled={savingWalletId === w.id}
+                      onClick={() => handleSaveWallet(w)}
+                      className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-teal-600 to-sky-600 text-white text-xs font-semibold active:scale-95 transition-all shrink-0 disabled:opacity-50"
+                    >
+                      {savingWalletId === w.id ? "..." : "Lưu"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Learned AI Categorization Rules */}
+      <section className="surface-card rounded-[20px] p-5 space-y-3.5">
+        <div className="flex items-center gap-2.5">
+          <span className="h-9 w-9 rounded-xl bg-sky-500/12 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+            <Sparkles className="h-4.5 w-4.5" aria-hidden="true" />
+          </span>
+          <div>
+            <h2 className="text-base font-bold tracking-tight">
+              AI Tự Học Quy Tắc Phân Loại ({learnedRules.length})
+            </h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              Mỗi lần bạn lưu hoặc sửa chi tiêu, hệ thống tự nhớ tên quán/dịch vụ để tự điền chuẩn danh mục &amp; hũ cho lần sau.
+            </p>
+          </div>
+        </div>
+
+        {learnedRules.length === 0 ? (
+          <p className="text-xs text-[var(--text-muted)] italic">
+            Chưa có quy tắc nào được học. Hãy ghi thêm vài giao dịch, AI sẽ tự ghi nhớ thói quen chi tiêu của bạn.
+          </p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {learnedRules.map((rule) => (
+              <div
+                key={rule.id}
+                className="inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] px-3.5 py-1.5 text-xs shadow-xs"
+              >
+                <span className="font-bold text-teal-700 dark:text-teal-300">
+                  {rule.keyword}
+                </span>
+                <span className="text-[var(--text-muted)]">→</span>
+                <span className="font-medium">
+                  {rule.categoryName ?? "Danh mục"}
+                  {rule.bucketName ? ` · ${rule.bucketName}` : ""}
+                </span>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[var(--text-muted)] tabular-nums">
+                  ×{rule.hitCount}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteRule(rule)}
+                  aria-label={`Xóa quy tắc ${rule.keyword}`}
+                  className="h-7 w-7 -mr-1.5 inline-flex items-center justify-center rounded-full text-[var(--text-muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Telegram Bot Daily Reminders & Weekly Digest */}
+      <form
+        onSubmit={handleSaveTelegram}
+        className="surface-card rounded-[20px] p-5 space-y-4"
+      >
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2.5">
+            <span className="h-9 w-9 rounded-xl bg-sky-500/12 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+              <Bell className="h-4.5 w-4.5" aria-hidden="true" />
+            </span>
+            <div>
+              <h2 className="text-base font-bold tracking-tight">
+                Nhắc Hóa Đơn &amp; Tổng Kết Qua Telegram Bot
+              </h2>
+              <p className="text-xs text-[var(--text-muted)]">
+                Nhận cảnh báo hóa đơn sắp đến hạn, vượt chi &amp; báo cáo sáng Thứ 2 (08:00) trực tiếp trên Telegram.
+              </p>
+            </div>
+          </div>
+          <span
+            className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
+              hasTelegramToken && telegramChatId
+                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                : "bg-[var(--bg-subtle)] text-[var(--text-muted)]"
+            }`}
+          >
+            {hasTelegramToken && telegramChatId ? "Đã kết nối Bot" : "Chưa cấu hình"}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="tg-token" className="block text-xs font-semibold mb-1.5">
+              Telegram Bot Token (từ @BotFather)
+            </label>
+            <input
+              id="tg-token"
+              type="password"
+              value={telegramBotToken}
+              onChange={(e) => setTelegramBotToken(e.target.value)}
+              placeholder={
+                hasTelegramToken
+                  ? "Đã lưu Bot Token (nhập mới để đổi)"
+                  : "123456789:ABCdefGHIjklMNO..."
+              }
+              className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3.5 py-2.5 text-sm"
+            />
+          </div>
+          <div>
+            <label htmlFor="tg-chat" className="block text-xs font-semibold mb-1.5">
+              Telegram Chat ID (lấy từ @userinfobot)
+            </label>
+            <input
+              id="tg-chat"
+              type="text"
+              value={telegramChatId}
+              onChange={(e) => setTelegramChatId(e.target.value)}
+              placeholder="VD: 123456789"
+              className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3.5 py-2.5 text-sm tabular-nums"
+            />
+          </div>
+        </div>
+
+        <label className="flex items-center gap-2.5 text-xs font-semibold cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={telegramDigestEnabled}
+            onChange={(e) => setTelegramDigestEnabled(e.target.checked)}
+            className="h-4 w-4 rounded accent-teal-600"
+          />
+          <span>Bật gửi thông báo tự động hàng ngày (08:00 giờ VN) khi có hóa đơn/cảnh báo &amp; tổng kết Thứ 2</span>
+        </label>
+
+        <div className="grid grid-cols-1 sm:flex sm:items-center sm:justify-end gap-2.5">
+          <button
+            type="button"
+            disabled={testingTelegram || !hasTelegramToken || !telegramChatId}
+            onClick={handleTestTelegram}
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] text-xs sm:text-sm font-semibold active:scale-95 transition-all disabled:opacity-50"
+          >
+            <Send className="h-4 w-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+            <span>{testingTelegram ? "Đang gửi..." : "Gửi thử Telegram ngay"}</span>
+          </button>
+          <button
+            type="submit"
+            disabled={savingTelegram}
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2 rounded-2xl bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-500 hover:to-sky-500 text-white shadow-md shadow-teal-600/25 text-xs sm:text-sm font-semibold active:scale-[0.98] transition-all disabled:opacity-50"
+          >
+            <Save className="h-4 w-4" aria-hidden="true" />
+            <span>{savingTelegram ? "Đang lưu..." : "Lưu Telegram"}</span>
           </button>
         </div>
       </form>

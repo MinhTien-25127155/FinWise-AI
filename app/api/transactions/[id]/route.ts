@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getActiveUserId } from "@/lib/auth";
 import { recalculateMonthFinance } from "@/lib/finance-sync";
 import { calculateAllocation } from "@/lib/allocation-engine";
+import { learnRuleFromTransaction } from "@/lib/category-learner";
 import { getMonthKey } from "@/lib/format";
 
 export async function PATCH(
@@ -64,8 +65,8 @@ export async function PATCH(
         where: { id: userId },
       });
       if (profile?.activeMethodId) {
-        const method = await prisma.allocationMethod.findUnique({
-          where: { id: profile.activeMethodId },
+        const method = await prisma.allocationMethod.findFirst({
+          where: { id: profile.activeMethodId, userId },
           include: { buckets: { orderBy: { sortOrder: "asc" } } },
         });
         if (method) {
@@ -83,6 +84,15 @@ export async function PATCH(
           });
         }
       }
+    }
+
+    if (updated.type === "EXPENSE") {
+      await learnRuleFromTransaction(
+        userId,
+        updated.description,
+        updated.categoryId,
+        updated.bucketId
+      );
     }
 
     const sync = await recalculateMonthFinance(getMonthKey(newDate), userId);

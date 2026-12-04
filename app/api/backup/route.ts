@@ -19,9 +19,9 @@ export async function GET() {
       chatMessages,
     ] = await Promise.all([
       prisma.userProfile.findUnique({ where: { id: userId } }),
-      prisma.category.findMany(),
+      prisma.category.findMany({ where: { userId } }),
       prisma.allocationMethod.findUnique({
-        where: { code: "CUSTOM" },
+        where: { userId_code: { userId, code: "CUSTOM" } },
         include: { buckets: { orderBy: { sortOrder: "asc" } } },
       }),
       prisma.transaction.findMany({
@@ -118,10 +118,10 @@ export async function POST(request: NextRequest) {
     }
 
     const validCatIds = new Set(
-      (await prisma.category.findMany({ select: { id: true } })).map((c) => c.id)
+      (await prisma.category.findMany({ where: { userId }, select: { id: true } })).map((c) => c.id)
     );
     const validBucketIds = new Set(
-      (await prisma.bucket.findMany({ select: { id: true } })).map((b) => b.id)
+      (await prisma.bucket.findMany({ where: { method: { userId } }, select: { id: true } })).map((b) => b.id)
     );
 
     let restoredTx = 0;

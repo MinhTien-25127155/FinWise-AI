@@ -86,8 +86,8 @@ export async function PATCH(request: NextRequest) {
       const currentMonthKey = getMonthKey();
       const profile = await getOrCreateProfile(userId);
       const activeMethod = profile.activeMethodId
-        ? await prisma.allocationMethod.findUnique({
-            where: { id: profile.activeMethodId },
+        ? await prisma.allocationMethod.findFirst({
+            where: { id: profile.activeMethodId, userId },
             include: { buckets: { orderBy: { sortOrder: "asc" } } },
           })
         : null;

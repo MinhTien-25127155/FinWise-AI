@@ -10,7 +10,6 @@ import { getOrCreateProfile } from "@/lib/finance-sync";
 
 export async function POST(request: NextRequest) {
   try {
-    await ensureSystemMethodsAndCategories();
     const body = await request.json();
     const name = String(body.name || "").trim();
     const email = String(body.email || "").trim().toLowerCase();
@@ -39,6 +38,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    await ensureSystemMethodsAndCategories(user.id);
     await getOrCreateProfile(user.id, user.name);
 
     const token = createSessionToken({

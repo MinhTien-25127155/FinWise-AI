@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getActiveUserId } from "@/lib/auth";
 import { recalculateMonthFinance, getOrCreateProfile } from "@/lib/finance-sync";
 import { calculateAllocation, resolveBucketForCategory } from "@/lib/allocation-engine";
+import { learnRuleFromTransaction } from "@/lib/category-learner";
 import { getMonthBounds, getMonthKey } from "@/lib/format";
 
 export async function GET(request: NextRequest) {
@@ -104,17 +105,17 @@ export async function POST(request: NextRequest) {
 
     const profile = await getOrCreateProfile(userId);
     const activeMethod = profile.activeMethodId
-      ? await prisma.allocationMethod.findUnique({
-          where: { id: profile.activeMethodId },
+      ? await prisma.allocationMethod.findFirst({
+          where: { id: profile.activeMethodId, userId },
           include: { buckets: { orderBy: { sortOrder: "asc" } } },
         })
       : await prisma.allocationMethod.findFirst({
-          where: { code: "50_30_20" },
+          where: { userId, code: "50_30_20" },
           include: { buckets: { orderBy: { sortOrder: "asc" } } },
         });
 
     const activeBuckets = activeMethod?.buckets ?? [];
-    const categories = await prisma.category.findMany();
+    const categories = await prisma.category.findMany({ where: { userId } });
     const catMap = new Map(categories.map((c) => [c.id, c]));
 
     const createdTransactions = [];
@@ -202,6 +203,12 @@ export async function POST(request: NextRequest) {
           },
         });
         createdTransactions.push(created);
+        await learnRuleFromTransaction(
+          userId,
+          created.description,
+          created.categoryId,
+          created.bucketId
+        );
       } else {
         // TRANSFER
         const created = await prisma.transaction.create({
