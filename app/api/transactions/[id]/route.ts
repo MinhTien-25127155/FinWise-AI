@@ -4,6 +4,7 @@ import { getActiveUserId } from "@/lib/auth";
 import { recalculateMonthFinance } from "@/lib/finance-sync";
 import { calculateAllocation } from "@/lib/allocation-engine";
 import { learnRuleFromTransaction } from "@/lib/category-learner";
+import { normalizeTagsString } from "@/lib/insights-engine";
 import { getMonthKey } from "@/lib/format";
 
 export async function PATCH(
@@ -48,6 +49,10 @@ export async function PATCH(
             ? String(body.description).trim()
             : existing.description,
         note: body.note !== undefined ? body.note : existing.note,
+        tags:
+          body.tags !== undefined
+            ? normalizeTagsString(body.tags)
+            : existing.tags,
         paymentMethod: body.paymentMethod ?? existing.paymentMethod,
         date: newDate,
         categoryId:

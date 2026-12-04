@@ -42,8 +42,15 @@ import { QuickAIInput } from "@/components/QuickAIInput";
 import { DashboardCharts } from "@/components/DashboardCharts";
 import { TransactionModal } from "@/components/TransactionModal";
 import { TransferModal } from "@/components/TransferModal";
+import { WalletTransferModal } from "@/components/WalletTransferModal";
+import { QuickTemplateModal } from "@/components/QuickTemplateModal";
+import { SpendingCalendarCard } from "@/components/SpendingCalendarCard";
 import { ReceiptModal } from "@/components/ReceiptModal";
-import type { DashboardResponse, TransactionDTO } from "@/types/finance";
+import type {
+  DashboardResponse,
+  QuickTemplateDTO,
+  TransactionDTO,
+} from "@/types/finance";
 
 export default function DashboardPage() {
   const { pushToast } = useToast();
@@ -68,6 +75,10 @@ export default function DashboardPage() {
     "EXPENSE"
   );
   const [transferOpen, setTransferOpen] = useState(false);
+  const [walletTransferOpen, setWalletTransferOpen] = useState(false);
+  const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [templates, setTemplates] = useState<QuickTemplateDTO[]>([]);
+  const [runningTemplateId, setRunningTemplateId] = useState<string | null>(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
 
   useEffect(() => {
@@ -131,9 +142,74 @@ export default function DashboardPage() {
     }
   }, [monthKey]);
 
+  const fetchTemplates = useCallback(async () => {
+    const res = await fetch("/api/templates", { cache: "no-store" });
+    if (res.ok) {
+      const json = await res.json();
+      setTemplates(json.templates ?? []);
+    }
+  }, []);
+
   useEffect(() => {
     fetchDashboard();
   }, [fetchDashboard]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadTemplates() {
+      const res = await fetch("/api/templates", { cache: "no-store" });
+      if (res.ok && !cancelled) {
+        const json = await res.json();
+        setTemplates(json.templates ?? []);
+      }
+    }
+    void loadTemplates();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleQuickTemplateTap = async (tpl: QuickTemplateDTO) => {
+    if (runningTemplateId) return;
+    setRunningTemplateId(tpl.id);
+    try {
+      const res = await fetch("/api/transactions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount: tpl.amount,
+          type: tpl.type,
+          description: tpl.name,
+          categoryId: tpl.categoryId,
+          bucketId: tpl.bucketId,
+          paymentMethod: tpl.paymentMethod,
+          date: new Date().toISOString().slice(0, 10),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok) {
+        fetchDashboard();
+        pushToast({
+          tone: "success",
+          title: `Đã ghi 1 chạm: ${tpl.name} (${formatCompactVND(tpl.amount)})`,
+        });
+        const critical = json.alerts?.find(
+          (a: { severity: string }) => a.severity === "CRITICAL" || a.severity === "DANGER"
+        );
+        if (critical) {
+          setTimeout(() => {
+            pushToast({
+              tone: "danger",
+              title: critical.title,
+              description: critical.message,
+            });
+          }, 350);
+        }
+      }
+    } finally {
+      setRunningTemplateId(null);
+    }
+  };
 
   const money = (amount: number, compact = false) => {
     if (hideBalances) return "••••••";
@@ -526,6 +602,43 @@ export default function DashboardPage() {
         onSaved={handleTransactionSaved}
       />
 
+      {/* Row 2.2: 1-Tap Quick Templates Bar */}
+      {templates.length > 0 && (
+        <section aria-label="Ghi nhanh 1 chạm" className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-3.5 px-3.5 sm:mx-0 sm:px-0 pb-0.5 sm:flex-wrap">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] shrink-0">
+            1 chạm:
+          </span>
+          {templates.map((tpl) => (
+            <button
+              key={tpl.id}
+              type="button"
+              disabled={runningTemplateId === tpl.id}
+              onClick={() => handleQuickTemplateTap(tpl)}
+              className="shrink-0 min-h-[38px] inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] hover:border-teal-500/40 shadow-xs text-xs font-semibold active:scale-95 transition-all disabled:opacity-50"
+            >
+              <IconBadge
+                name={tpl.icon || "Sparkles"}
+                color={tpl.color || "#0D9488"}
+                size={13}
+                className="h-5 w-5 rounded-md"
+              />
+              <span>{tpl.name}</span>
+              <span className="text-[11px] font-bold text-rose-600 dark:text-rose-400 tabular-nums">
+                {formatCompactVND(tpl.amount)}
+              </span>
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => setTemplateModalOpen(true)}
+            className="shrink-0 min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-dashed border-[var(--border-strong)] text-xs font-semibold text-teal-700 dark:text-teal-300 hover:bg-teal-500/10 active:scale-95 transition-all"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Tùy chỉnh</span>
+          </button>
+        </section>
+      )}
+
       {/* Row 2.5: Multi-Wallet Real Balance Strip */}
       {data.wallets && data.wallets.length > 0 && (
         <section aria-label="Số dư các ví thanh toán" className="space-y-2.5">
@@ -538,13 +651,23 @@ export default function DashboardPage() {
                 Tự động cộng trừ theo từng phương thức thanh toán
               </p>
             </div>
-            <Link
-              href="/settings#wallets"
-              className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold text-teal-700 dark:text-teal-400 hover:bg-teal-500/10 transition-colors"
-            >
-              Chỉnh số dư
-              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setWalletTransferOpen(true)}
+                className="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] text-xs font-semibold active:scale-95 transition-all"
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+                <span>Chuyển ví</span>
+              </button>
+              <Link
+                href="/settings#wallets"
+                className="min-h-[36px] inline-flex items-center gap-0.5 px-2 py-1 rounded-xl text-xs font-semibold text-teal-700 dark:text-teal-400 hover:bg-teal-500/10 transition-colors"
+              >
+                Chỉnh
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </div>
           </div>
           <div className="flex sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 overflow-x-auto sm:overflow-visible snap-x snap-mandatory no-scrollbar -mx-3.5 px-3.5 sm:mx-0 sm:px-0 pb-0.5">
             {data.wallets.map((w) => {
@@ -917,6 +1040,9 @@ export default function DashboardPage() {
         categoryBreakdown={data.categoryBreakdown}
       />
 
+      {/* Row 4.5: Spending Heatmap Calendar, No-Spend Streak, MoM Insights & PDF Report */}
+      <SpendingCalendarCard monthKey={monthKey} hideBalances={hideBalances} />
+
       {/* Row 5: Recent Transactions (Full Width on Desktop, Paired with Health Card on Mobile) */}
       <div className="grid grid-cols-1 gap-4 sm:gap-5">
         <section className="surface-card rounded-3xl p-4 sm:p-5">
@@ -1154,6 +1280,27 @@ export default function DashboardPage() {
         onClose={() => setTransferOpen(false)}
         buckets={activeMethod.buckets}
         onTransferred={handleTransactionSaved}
+      />
+
+      <WalletTransferModal
+        open={walletTransferOpen}
+        onClose={() => setWalletTransferOpen(false)}
+        wallets={data.wallets ?? []}
+        onTransferred={() => {
+          fetchDashboard();
+          pushToast({
+            tone: "success",
+            title: "Đã chuyển tiền giữa các ví thành công",
+          });
+        }}
+      />
+
+      <QuickTemplateModal
+        open={templateModalOpen}
+        onClose={() => setTemplateModalOpen(false)}
+        templates={templates}
+        categories={data.categories}
+        onUpdated={fetchTemplates}
       />
 
       <ReceiptModal

@@ -16,8 +16,10 @@ import {
   ShieldCheck,
   LogOut,
   LogIn,
+  Lock,
 } from "lucide-react";
 import { useTheme } from "./ThemeProvider";
+import { useAppLock } from "./AppLockProvider";
 
 const NAV_ITEMS = [
   { href: "/", label: "Tổng quan", shortLabel: "Tổng quan", icon: LayoutDashboard },
@@ -47,6 +49,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { resolved, toggleTheme } = useTheme();
+  const { hasPin, lockNow } = useAppLock();
   const [user, setUser] = useState<SessionUserInfo | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
 
@@ -89,7 +92,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-[100dvh] flex flex-col md:flex-row">
       {/* Desktop Floating Glass Rail Sidebar */}
-      <aside className="hidden md:flex md:w-[276px] md:flex-col md:fixed md:inset-y-0 md:p-3.5 z-30">
+      <aside className="hidden md:flex md:w-[276px] md:flex-col md:fixed md:inset-y-0 md:p-3.5 z-30 print:hidden">
         <div className="glass-panel rounded-[26px] flex-1 flex flex-col overflow-hidden">
           <div className="flex items-center justify-between px-5 h-[72px] border-b border-[var(--border-subtle)]">
             <Link href="/" className="flex items-center gap-3 group">
@@ -182,28 +185,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/75 hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] transition-colors duration-200"
-            >
-              <span className="flex items-center gap-2">
-                {resolved === "dark" ? (
-                  <Moon className="h-3.5 w-3.5 text-blue-400" aria-hidden="true" />
-                ) : (
-                  <Sun className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
-                )}
-                <span>{resolved === "dark" ? "Chế độ Tối" : "Chế độ Sáng"}</span>
-              </span>
-              <span className="text-[11px] text-[var(--text-muted)]">Đổi</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="flex-1 flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/75 hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] transition-colors duration-200"
+              >
+                <span className="flex items-center gap-2">
+                  {resolved === "dark" ? (
+                    <Moon className="h-3.5 w-3.5 text-blue-400" aria-hidden="true" />
+                  ) : (
+                    <Sun className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                  )}
+                  <span>{resolved === "dark" ? "Chế độ Tối" : "Chế độ Sáng"}</span>
+                </span>
+                <span className="text-[11px] text-[var(--text-muted)]">Đổi</span>
+              </button>
+              {hasPin && (
+                <button
+                  type="button"
+                  onClick={lockNow}
+                  title="Khóa ứng dụng bằng PIN"
+                  aria-label="Khóa ứng dụng ngay"
+                  className="h-10 w-10 inline-flex items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/75 hover:bg-teal-500/12 text-teal-700 dark:text-teal-300 shrink-0 transition-colors"
+                >
+                  <Lock className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </aside>
 
       {/* Mobile Sleek Translucent Top Bar */}
       <header
-        className="md:hidden sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] backdrop-blur-2xl px-4 pb-2.5 flex items-center justify-between gap-2"
+        className="md:hidden sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] backdrop-blur-2xl px-4 pb-2.5 flex items-center justify-between gap-2 print:hidden"
         style={{ paddingTop: "max(0.65rem, env(safe-area-inset-top, 0px))" }}
       >
         <Link href="/" className="flex items-center gap-2.5 min-w-0 py-0.5">
@@ -222,6 +238,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Utility cluster: 42-44px rounded pills with >= 8px gap */}
         <div className="flex items-center gap-2 shrink-0">
+          {hasPin && (
+            <button
+              type="button"
+              onClick={lockNow}
+              aria-label="Khóa ứng dụng bằng mã PIN"
+              className="h-10 w-10 inline-flex items-center justify-center rounded-2xl border border-teal-500/30 bg-teal-500/10 text-teal-700 dark:text-teal-300 active:scale-95 transition-all"
+            >
+              <Lock className="h-[18px] w-[18px]" aria-hidden="true" />
+            </button>
+          )}
           <Link
             href="/settings"
             aria-label="Cài đặt hệ thống"
@@ -276,7 +302,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content with Clearance for Floating Mobile Dock */}
       <main
-        className="flex-1 md:pl-[276px] md:pb-10 min-w-0"
+        className="flex-1 md:pl-[276px] md:pb-10 min-w-0 print:pl-0 print:pb-0"
         style={{
           paddingBottom: "calc(6.5rem + env(safe-area-inset-bottom, 0px))",
         }}
@@ -289,7 +315,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Mobile Floating Frosted-Glass Capsule Dock (5 Primary Tabs) */}
       <nav
         aria-label="Điều hướng di động"
-        className="md:hidden fixed inset-x-3 z-30 max-w-md mx-auto rounded-[26px] glass-dock px-1.5 py-1.5"
+        className="md:hidden fixed inset-x-3 z-30 max-w-md mx-auto rounded-[26px] glass-dock px-1.5 py-1.5 print:hidden"
         style={{
           bottom: "max(0.65rem, env(safe-area-inset-bottom, 0px))",
         }}

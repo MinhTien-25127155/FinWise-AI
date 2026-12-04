@@ -17,6 +17,12 @@ import {
   verifySessionToken,
 } from "../auth";
 import { extractMerchantKeyword, matchLearnedRule } from "../category-learner";
+import {
+  buildMonthOverMonthInsights,
+  buildSpendingCalendar,
+  buildTagSummary,
+  normalizeTagsString,
+} from "../insights-engine";
 
 test("parseVietnameseAmount parses k, tr, m, compound, and formatted VND", () => {
   assert.equal(parseVietnameseAmount("50k"), 50_000);
@@ -293,4 +299,55 @@ test("category learner extracts clean Vietnamese merchant keywords and matches l
   const matched = matchLearnedRule("Mua Highlands Coffee chiều 60k", rules);
   assert.equal(matched?.id, "r2");
   assert.equal(matched?.categoryId, "c-special");
+});
+
+test("insights engine computes heatmap streaks, MoM deltas, and normalized event tags", () => {
+  assert.equal(normalizeTagsString("#ĐàLạt, #ănnhóm dalat"), "dalat,annhom");
+
+  const currTxs = [
+    {
+      id: "t1",
+      amount: 500_000,
+      type: "EXPENSE",
+      description: "Khách sạn Đà Lạt",
+      date: new Date(2026, 11, 1),
+      tags: "dalat",
+      category: { name: "Du lịch", color: "#0D9488" },
+    },
+    {
+      id: "t2",
+      amount: 100_000,
+      type: "EXPENSE",
+      description: "Ăn tối",
+      date: new Date(2026, 11, 5),
+      tags: "dalat,annhom",
+      category: { name: "Ăn uống", color: "#F97316" },
+    },
+  ];
+  const prevTxs = [
+    {
+      id: "p1",
+      amount: 200_000,
+      type: "EXPENSE",
+      description: "Ăn tối tháng trước",
+      date: new Date(2026, 10, 5),
+      category: { name: "Ăn uống", color: "#F97316" },
+    },
+  ];
+
+  const cal = buildSpendingCalendar("2026-12", currTxs, new Date(2026, 11, 6));
+  assert.equal(cal.days.length, 31);
+  assert.equal(cal.noSpendDays, 4); // days 2,3,4,6
+  assert.equal(cal.bestNoSpendStreak, 3); // days 2,3,4
+  assert.equal(cal.peakDay?.day, 1);
+
+  const mom = buildMonthOverMonthInsights("2026-11", currTxs, prevTxs);
+  assert.equal(mom.currentExpense, 600_000);
+  assert.equal(mom.prevExpense, 200_000);
+  assert.equal(mom.expenseDeltaPct, 200);
+  assert.equal(mom.topDecreases[0]?.name, "Ăn uống");
+
+  const tags = buildTagSummary(currTxs);
+  assert.equal(tags[0]?.tag, "dalat");
+  assert.equal(tags[0]?.expense, 600_000);
 });

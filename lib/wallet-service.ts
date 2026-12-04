@@ -86,24 +86,29 @@ export async function computeWalletBalances(
 
   const [allTxs, monthTxs] = await Promise.all([
     prisma.transaction.findMany({
-      where: { userId, type: { in: ["INCOME", "EXPENSE"] } },
-      select: { amount: true, type: true, paymentMethod: true },
+      where: { userId },
+      select: { amount: true, type: true, paymentMethod: true, toPaymentMethod: true },
     }),
     prisma.transaction.findMany({
       where: {
         userId,
-        type: { in: ["INCOME", "EXPENSE"] },
         date: { gte: start, lte: end },
       },
-      select: { amount: true, type: true, paymentMethod: true },
+      select: { amount: true, type: true, paymentMethod: true, toPaymentMethod: true },
     }),
   ]);
 
   const netDelta = new Map<string, number>();
   for (const tx of allTxs) {
     const pm = tx.paymentMethod || "BANK_TRANSFER";
-    const delta = tx.type === "INCOME" ? tx.amount : -tx.amount;
-    netDelta.set(pm, (netDelta.get(pm) ?? 0) + delta);
+    if (tx.type === "INCOME") {
+      netDelta.set(pm, (netDelta.get(pm) ?? 0) + tx.amount);
+    } else if (tx.type === "EXPENSE") {
+      netDelta.set(pm, (netDelta.get(pm) ?? 0) - tx.amount);
+    } else if (tx.type === "TRANSFER" && tx.toPaymentMethod) {
+      netDelta.set(pm, (netDelta.get(pm) ?? 0) - tx.amount);
+      netDelta.set(tx.toPaymentMethod, (netDelta.get(tx.toPaymentMethod) ?? 0) + tx.amount);
+    }
   }
 
   const mIncome = new Map<string, number>();
@@ -112,8 +117,11 @@ export async function computeWalletBalances(
     const pm = tx.paymentMethod || "BANK_TRANSFER";
     if (tx.type === "INCOME") {
       mIncome.set(pm, (mIncome.get(pm) ?? 0) + tx.amount);
-    } else {
+    } else if (tx.type === "EXPENSE") {
       mExpense.set(pm, (mExpense.get(pm) ?? 0) + tx.amount);
+    } else if (tx.type === "TRANSFER" && tx.toPaymentMethod) {
+      mExpense.set(pm, (mExpense.get(pm) ?? 0) + tx.amount);
+      mIncome.set(tx.toPaymentMethod, (mIncome.get(tx.toPaymentMethod) ?? 0) + tx.amount);
     }
   }
 

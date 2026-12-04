@@ -19,7 +19,11 @@ import {
   Banknote,
   Smartphone,
   CreditCard,
+  Hash,
+  Users,
 } from "lucide-react";
+
+const SUGGESTED_TAGS = ["dalat", "annhom", "congtac", "tet", "dulich"];
 
 const PAYMENT_OPTIONS = [
   { value: "BANK_TRANSFER", label: "Chuyển khoản", short: "Ngân hàng", Icon: Landmark },
@@ -90,6 +94,10 @@ function TransactionForm({
   const todayStr = useMemo(() => getOffsetDateString(0), []);
   const yesterdayStr = useMemo(() => getOffsetDateString(-1), []);
   const [note, setNote] = useState(editTx?.note ?? "");
+  const [tagsInput, setTagsInput] = useState(editTx?.tags ?? "");
+  const [splitEnabled, setSplitEnabled] = useState(false);
+  const [splitPeople, setSplitPeople] = useState(2);
+  const [splitCounterparty, setSplitCounterparty] = useState("");
   const [autoAllocate, setAutoAllocate] = useState(
     editTx ? editTx.isAllocated : true
   );
@@ -133,6 +141,27 @@ function TransactionForm({
   const parsedAmount = useMemo(() => {
     return parseVietnameseAmount(amountInput) ?? 0;
   }, [amountInput]);
+
+  const splitMyShare = useMemo(() => {
+    if (!splitEnabled || type !== "EXPENSE" || editTx || parsedAmount <= 0) {
+      return parsedAmount;
+    }
+    return Math.round(parsedAmount / Math.max(2, splitPeople));
+  }, [splitEnabled, type, editTx, parsedAmount, splitPeople]);
+
+  const splitOwedAmount = Math.max(0, parsedAmount - splitMyShare);
+
+  const toggleSuggestedTag = (tag: string) => {
+    const current = tagsInput
+      .split(/[,\s]+/)
+      .map((t) => t.trim().replace(/^#+/, "").toLowerCase())
+      .filter(Boolean);
+    if (current.includes(tag)) {
+      setTagsInput(current.filter((t) => t !== tag).join(", "));
+    } else {
+      setTagsInput([...current, tag].join(", "));
+    }
+  };
 
   const percentageTotal = useMemo(() => {
     return (
@@ -183,8 +212,11 @@ function TransactionForm({
 
     setSubmitting(true);
     try {
+      const effectiveAmount =
+        splitEnabled && type === "EXPENSE" && !editTx ? splitMyShare : parsedAmount;
+
       const payload: Record<string, unknown> = {
-        amount: parsedAmount,
+        amount: effectiveAmount,
         type,
         description:
           description.trim() ||
@@ -194,8 +226,17 @@ function TransactionForm({
         paymentMethod,
         date,
         note: note.trim() || null,
+        tags: tagsInput.trim() || null,
         autoAllocate: type === "INCOME" ? autoAllocate : false,
       };
+
+      if (splitEnabled && type === "EXPENSE" && !editTx && splitOwedAmount > 0) {
+        payload.splitBill = {
+          totalPeople: splitPeople,
+          owedAmount: splitOwedAmount,
+          counterparty: splitCounterparty.trim() || undefined,
+        };
+      }
 
       if (type === "INCOME" && autoAllocate && !editTx) {
         payload.allocations = allocationPreview.map((a) => ({
@@ -560,6 +601,106 @@ function TransactionForm({
         </div>
       )}
 
+      {/* Split Bill (Group Expense -> Auto LENT DebtRecord) */}
+      {type === "EXPENSE" && !editTx && (
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/45 p-3.5 space-y-3">
+          <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
+            <span className="inline-flex items-center gap-2 text-xs font-bold">
+              <Users className="h-4 w-4 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+              <span>Chia tiền nhóm (Split Bill)</span>
+            </span>
+            <input
+              type="checkbox"
+              checked={splitEnabled}
+              onChange={(e) => setSplitEnabled(e.target.checked)}
+              className="h-4 w-4 rounded accent-teal-600"
+            />
+          </label>
+          {splitEnabled && (
+            <div className="space-y-2.5 pt-1 border-t border-[var(--border-subtle)]">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label htmlFor="tx-split-ppl" className="block text-[11px] font-semibold mb-1">
+                    Số người chia
+                  </label>
+                  <input
+                    id="tx-split-ppl"
+                    type="number"
+                    inputMode="numeric"
+                    min={2}
+                    max={20}
+                    value={splitPeople}
+                    onChange={(e) =>
+                      setSplitPeople(Math.max(2, Math.min(20, Number(e.target.value) || 2)))
+                    }
+                    className="w-full min-h-[40px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-1.5 text-sm font-bold tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="tx-split-who" className="block text-[11px] font-semibold mb-1">
+                    Nhóm / Bạn bè
+                  </label>
+                  <input
+                    id="tx-split-who"
+                    type="text"
+                    placeholder="VD: Team bạn thân"
+                    value={splitCounterparty}
+                    onChange={(e) => setSplitCounterparty(e.target.value)}
+                    className="w-full min-h-[40px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-1.5 text-sm"
+                  />
+                </div>
+              </div>
+              {parsedAmount > 0 && (
+                <div className="flex items-center justify-between text-xs rounded-xl bg-[var(--bg-surface-solid)] border border-[var(--border-subtle)] px-3 py-2 tabular-nums">
+                  <span>
+                    Phần bạn: <strong className="text-rose-600 dark:text-rose-400">{formatVND(splitMyShare)}</strong>
+                  </span>
+                  <span>
+                    Ứng hộ (Công nợ): <strong className="text-emerald-600 dark:text-emerald-400">{formatVND(splitOwedAmount)}</strong>
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Event / Trip #Tags */}
+      <div className="space-y-1.5">
+        <label htmlFor="tx-tags" className="text-sm font-medium inline-flex items-center gap-1.5">
+          <Hash className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+          <span>Thẻ sự kiện / chuyến đi (tùy chọn)</span>
+        </label>
+        <input
+          id="tx-tags"
+          name="tags"
+          type="text"
+          placeholder="VD: dalat, annhom, tet2026"
+          value={tagsInput}
+          onChange={(e) => setTagsInput(e.target.value)}
+          className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2 text-sm focus:outline-2 focus:outline-teal-600"
+        />
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap">
+          {SUGGESTED_TAGS.map((tag) => {
+            const active = tagsInput.toLowerCase().includes(tag);
+            return (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => toggleSuggestedTag(tag)}
+                className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold border active:scale-95 transition-all ${
+                  active
+                    ? "border-teal-600 bg-teal-500/15 text-teal-800 dark:text-teal-200"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-muted)]"
+                }`}
+              >
+                #{tag}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       <div>
         <label htmlFor="tx-note" className="block text-sm font-medium mb-1">
           Ghi chú (tùy chọn)
@@ -611,7 +752,9 @@ function TransactionForm({
                 : parsedAmount > 0
                   ? type === "INCOME" && autoAllocate
                     ? `Phân bổ ${formatCompactVND(parsedAmount)}`
-                    : `Lưu ${formatCompactVND(parsedAmount)}`
+                    : splitEnabled && !editTx
+                      ? `Chia & Lưu ${formatCompactVND(splitMyShare)}`
+                      : `Lưu ${formatCompactVND(parsedAmount)}`
                   : type === "INCOME" && autoAllocate
                     ? "Phân bổ ngay"
                     : "Lưu giao dịch"}

@@ -27,6 +27,8 @@ model UserProfile {
   telegramBotToken      String?
   telegramChatId        String?
   telegramDigestEnabled Boolean  @default(false)
+  telegramWebhookSecret String?
+  appPinHash            String?
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 }
@@ -110,15 +112,34 @@ model CategoryRule {
   @@index([userId])
 }
 
+model QuickTemplate {
+  id            String   @id @default(cuid())
+  userId        String   @default("default-user")
+  name          String
+  amount        Float
+  type          String   @default("EXPENSE") // "EXPENSE" | "INCOME"
+  categoryId    String?
+  bucketId      String?
+  paymentMethod String   @default("BANK_TRANSFER")
+  icon          String   @default("Sparkles")
+  color         String   @default("#0D9488")
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  @@index([userId])
+}
+
 model Transaction {
   id            String                  @id @default(cuid())
   userId        String                  @default("default-user")
   amount        Float
   type          String                  // "INCOME" | "EXPENSE" | "TRANSFER"
   description   String
-  note          String?
-  paymentMethod String                  @default("BANK_TRANSFER") // "CASH" | "BANK_TRANSFER" | "E_WALLET" | "CREDIT_CARD"
-  date          DateTime                @default(now())
+  note            String?
+  paymentMethod   String                  @default("BANK_TRANSFER") // "CASH" | "BANK_TRANSFER" | "E_WALLET" | "CREDIT_CARD"
+  toPaymentMethod String?                 // Set for Wallet-to-Wallet TRANSFER (e.g. BANK_TRANSFER -> CASH)
+  tags            String?                 // Comma-separated lowercase event/trip tags e.g. "dalat,nhau"
+  date            DateTime                @default(now())
   categoryId    String?
   category      Category?               @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   bucketId      String?

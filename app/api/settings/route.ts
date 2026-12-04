@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getActiveUserId } from "@/lib/auth";
+import { getActiveUserId, hashPassword, verifyPassword } from "@/lib/auth";
 import { getOrCreateProfile, recalculateMonthFinance } from "@/lib/finance-sync";
 import { ensureSystemMethodsAndCategories, seedDatabase } from "@/lib/seed-service";
 import { computeWalletBalances } from "@/lib/wallet-service";
@@ -45,6 +45,8 @@ export async function GET() {
         telegramChatId: profile.telegramChatId ?? "",
         hasTelegramToken: Boolean(profile.telegramBotToken?.trim()),
         telegramDigestEnabled: profile.telegramDigestEnabled,
+        hasTelegramWebhook: Boolean(profile.telegramWebhookSecret?.trim()),
+        hasAppPin: Boolean(profile.appPinHash?.trim()),
       },
       categories,
       wallets,
@@ -114,6 +116,39 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ deleted: true });
     }
 
+    if (body.action === "setPin") {
+      const pin = String(body.pin || "").trim();
+      if (!/^\d{4,6}$/.test(pin)) {
+        return NextResponse.json(
+          { error: "Mã PIN phải gồm 4 đến 6 chữ số." },
+          { status: 400 }
+        );
+      }
+      await prisma.userProfile.update({
+        where: { id: userId },
+        data: { appPinHash: hashPassword(pin) },
+      });
+      return NextResponse.json({ ok: true, hasAppPin: true });
+    }
+
+    if (body.action === "removePin") {
+      await prisma.userProfile.update({
+        where: { id: userId },
+        data: { appPinHash: null },
+      });
+      return NextResponse.json({ ok: true, hasAppPin: false });
+    }
+
+    if (body.action === "verifyPin") {
+      const pin = String(body.pin || "").trim();
+      const profile = await getOrCreateProfile(userId);
+      if (!profile.appPinHash) {
+        return NextResponse.json({ valid: true });
+      }
+      const valid = verifyPassword(pin, profile.appPinHash);
+      return NextResponse.json({ valid }, { status: valid ? 200 : 401 });
+    }
+
     const updateData: Record<string, unknown> = {};
     if (body.name !== undefined) updateData.name = String(body.name).trim();
     if (body.monthlyIncomeGoal !== undefined) {
@@ -162,6 +197,8 @@ export async function PATCH(request: NextRequest) {
         telegramChatId: updated.telegramChatId ?? "",
         hasTelegramToken: Boolean(updated.telegramBotToken?.trim()),
         telegramDigestEnabled: updated.telegramDigestEnabled,
+        hasTelegramWebhook: Boolean(updated.telegramWebhookSecret?.trim()),
+        hasAppPin: Boolean(updated.appPinHash?.trim()),
       },
     });
   } catch (error) {

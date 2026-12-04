@@ -47,6 +47,8 @@ export interface TransactionDTO {
   description: string;
   note: string | null;
   paymentMethod: string;
+  toPaymentMethod?: string | null;
+  tags?: string | null;
   date: string;
   categoryId: string | null;
   category?: CategoryDTO | null;
@@ -103,6 +105,18 @@ export interface CategoryRuleDTO {
   bucketId: string | null;
   bucketName?: string | null;
   hitCount: number;
+}
+
+export interface QuickTemplateDTO {
+  id: string;
+  name: string;
+  amount: number;
+  type: "EXPENSE" | "INCOME";
+  categoryId: string | null;
+  bucketId: string | null;
+  paymentMethod: string;
+  icon: string;
+  color: string;
 }
 
 export type DashboardResponse = DashboardPayload;

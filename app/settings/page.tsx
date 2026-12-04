@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   Save,
   RotateCcw,
@@ -18,9 +19,13 @@ import {
   Sparkles,
   Send,
   Bell,
+  Lock,
+  Webhook,
+  FileText,
 } from "lucide-react";
 import { useTheme, type ThemeChoice } from "@/components/ThemeProvider";
 import { useToast } from "@/components/ToastProvider";
+import { useAppLock } from "@/components/AppLockProvider";
 import { IconBadge } from "@/components/IconBadge";
 import { formatVND } from "@/lib/format";
 import type { CategoryDTO, CategoryRuleDTO, WalletDTO } from "@/types/finance";
@@ -28,6 +33,7 @@ import type { CategoryDTO, CategoryRuleDTO, WalletDTO } from "@/types/finance";
 export default function SettingsPage() {
   const { choice, setTheme } = useTheme();
   const { pushToast } = useToast();
+  const { lockNow, refreshPinStatus } = useAppLock();
 
   const [name, setName] = useState("Minh Anh");
   const [monthlyIncomeGoal, setMonthlyIncomeGoal] = useState(25000000);
@@ -48,8 +54,15 @@ export default function SettingsPage() {
   const [hasTelegramToken, setHasTelegramToken] = useState(false);
   const [telegramChatId, setTelegramChatId] = useState("");
   const [telegramDigestEnabled, setTelegramDigestEnabled] = useState(false);
+  const [hasTelegramWebhook, setHasTelegramWebhook] = useState(false);
   const [savingTelegram, setSavingTelegram] = useState(false);
   const [testingTelegram, setTestingTelegram] = useState(false);
+  const [enablingWebhook, setEnablingWebhook] = useState(false);
+
+  // App Lock PIN
+  const [hasAppPin, setHasAppPin] = useState(false);
+  const [newPin, setNewPin] = useState("");
+  const [savingPin, setSavingPin] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [reloadSeq, setReloadSeq] = useState(0);
@@ -73,6 +86,8 @@ export default function SettingsPage() {
         setHasTelegramToken(Boolean(json.profile.hasTelegramToken));
         setTelegramChatId(json.profile.telegramChatId ?? "");
         setTelegramDigestEnabled(Boolean(json.profile.telegramDigestEnabled));
+        setHasTelegramWebhook(Boolean(json.profile.hasTelegramWebhook));
+        setHasAppPin(Boolean(json.profile.hasAppPin));
         setCategories(json.categories ?? []);
         const ws: WalletDTO[] = json.wallets ?? [];
         setWallets(ws);
@@ -247,6 +262,73 @@ export default function SettingsPage() {
       }
     } finally {
       setTestingTelegram(false);
+    }
+  };
+
+  const handleEnableWebhook = async () => {
+    setEnablingWebhook(true);
+    try {
+      const res = await fetch("/api/telegram/webhook/setup", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setReloadSeq((s) => s + 1);
+        pushToast({
+          tone: "success",
+          title: "Đã bật ghi chép 2 chiều qua Telegram!",
+          description: "Giờ bạn có thể nhắn thẳng giao dịch hoặc gửi ảnh hóa đơn vào Bot.",
+        });
+      } else {
+        pushToast({
+          tone: "danger",
+          title: "Không thể bật Webhook 2 chiều",
+          description: data.error,
+        });
+      }
+    } finally {
+      setEnablingWebhook(false);
+    }
+  };
+
+  const handleSetPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!/^\d{4,6}$/.test(newPin.trim())) {
+      pushToast({
+        tone: "danger",
+        title: "Mã PIN phải gồm 4–6 chữ số",
+      });
+      return;
+    }
+    setSavingPin(true);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "setPin", pin: newPin.trim() }),
+      });
+      if (res.ok) {
+        setNewPin("");
+        setReloadSeq((s) => s + 1);
+        await refreshPinStatus();
+        pushToast({
+          tone: "success",
+          title: "Đã bật khóa ứng dụng bằng mã PIN!",
+        });
+      }
+    } finally {
+      setSavingPin(false);
+    }
+  };
+
+  const handleRemovePin = async () => {
+    const res = await fetch("/api/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "removePin" }),
+    });
+    if (res.ok) {
+      setReloadSeq((s) => s + 1);
+      await refreshPinStatus();
+      pushToast({ tone: "info", title: "Đã tắt khóa ứng dụng bằng mã PIN" });
     }
   };
 
@@ -710,7 +792,22 @@ export default function SettingsPage() {
           <span>Bật gửi thông báo tự động hàng ngày (08:00 giờ VN) khi có hóa đơn/cảnh báo &amp; tổng kết Thứ 2</span>
         </label>
 
-        <div className="grid grid-cols-1 sm:flex sm:items-center sm:justify-end gap-2.5">
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap sm:items-center sm:justify-end gap-2.5">
+          <button
+            type="button"
+            disabled={enablingWebhook || !hasTelegramToken || !telegramChatId}
+            onClick={handleEnableWebhook}
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl border border-teal-500/35 bg-teal-500/10 hover:bg-teal-500/18 text-teal-800 dark:text-teal-200 text-xs sm:text-sm font-semibold active:scale-95 transition-all disabled:opacity-50"
+          >
+            <Webhook className="h-4 w-4" aria-hidden="true" />
+            <span>
+              {enablingWebhook
+                ? "Đang kích hoạt..."
+                : hasTelegramWebhook
+                  ? "Cập nhật Webhook 2 chiều"
+                  : "Bật ghi chép 2 chiều (Webhook)"}
+            </span>
+          </button>
           <button
             type="button"
             disabled={testingTelegram || !hasTelegramToken || !telegramChatId}
@@ -728,6 +825,79 @@ export default function SettingsPage() {
             <Save className="h-4 w-4" aria-hidden="true" />
             <span>{savingTelegram ? "Đang lưu..." : "Lưu Telegram"}</span>
           </button>
+        </div>
+      </form>
+
+      {/* Quick App Lock (4-6 Digit PIN) */}
+      <form
+        onSubmit={handleSetPin}
+        className="surface-card rounded-[20px] p-5 space-y-4"
+      >
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2.5">
+            <span className="h-9 w-9 rounded-xl bg-teal-500/12 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
+              <Lock className="h-4.5 w-4.5" aria-hidden="true" />
+            </span>
+            <div>
+              <h2 className="text-base font-bold tracking-tight">
+                Khóa Ứng Dụng Nhanh Bằng Mã PIN
+              </h2>
+              <p className="text-xs text-[var(--text-muted)]">
+                Tự động khóa sau 5 phút rảnh hoặc bấm biểu tượng ổ khóa trên thanh trên cùng để che số dư ngay.
+              </p>
+            </div>
+          </div>
+          <span
+            className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
+              hasAppPin
+                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                : "bg-[var(--bg-subtle)] text-[var(--text-muted)]"
+            }`}
+          >
+            {hasAppPin ? "Đang bật khóa PIN" : "Chưa bật"}
+          </span>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <input
+            id="st-pin"
+            name="appPin"
+            type="password"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={6}
+            placeholder={hasAppPin ? "Nhập mã PIN mới (4–6 số)" : "Nhập mã PIN 4–6 chữ số"}
+            value={newPin}
+            onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ""))}
+            className="flex-1 min-h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3.5 py-2 text-sm font-bold tracking-widest tabular-nums"
+          />
+          <div className="flex items-center gap-2">
+            <button
+              type="submit"
+              disabled={savingPin || newPin.length < 4}
+              className="flex-1 sm:flex-none min-h-[44px] px-4 py-2 rounded-2xl bg-gradient-to-r from-teal-600 to-sky-600 text-white text-xs sm:text-sm font-semibold active:scale-95 transition-all disabled:opacity-50"
+            >
+              {hasAppPin ? "Đổi PIN" : "Bật khóa PIN"}
+            </button>
+            {hasAppPin && (
+              <>
+                <button
+                  type="button"
+                  onClick={lockNow}
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl border border-teal-500/35 bg-teal-500/10 text-teal-800 dark:text-teal-200 text-xs font-semibold active:scale-95 transition-all"
+                >
+                  Khóa ngay
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRemovePin}
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl border border-rose-500/35 text-rose-600 dark:text-rose-400 text-xs font-semibold active:scale-95 transition-all"
+                >
+                  Tắt PIN
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </form>
 
@@ -818,6 +988,13 @@ export default function SettingsPage() {
           </div>
         </div>
         <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2.5 sm:gap-3">
+          <Link
+            href="/report"
+            className="min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-500 hover:to-sky-500 text-white shadow-md shadow-teal-600/25 text-sm font-semibold active:scale-[0.98] transition-all duration-150"
+          >
+            <FileText className="h-4 w-4" aria-hidden="true" />
+            <span>Báo cáo tổng kết tháng (PDF)</span>
+          </Link>
           <a
             href="/api/backup"
             className="min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-md shadow-emerald-600/25 text-sm font-semibold active:scale-[0.98] transition-all duration-150"

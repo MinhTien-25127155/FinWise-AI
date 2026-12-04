@@ -4,6 +4,7 @@ import { getActiveUserId } from "@/lib/auth";
 import { recalculateMonthFinance, getOrCreateProfile } from "@/lib/finance-sync";
 import { calculateAllocation, resolveBucketForCategory } from "@/lib/allocation-engine";
 import { learnRuleFromTransaction } from "@/lib/category-learner";
+import { normalizeTagsString } from "@/lib/insights-engine";
 import { getMonthBounds, getMonthKey } from "@/lib/format";
 
 export async function GET(request: NextRequest) {
@@ -18,6 +19,7 @@ export async function GET(request: NextRequest) {
     const categoryId = searchParams.get("categoryId");
     const bucketId = searchParams.get("bucketId");
     const paymentMethod = searchParams.get("paymentMethod");
+    const tag = searchParams.get("tag")?.trim().toLowerCase().replace(/^#+/, "");
     const search = searchParams.get("search")?.trim();
 
     const where: Record<string, unknown> = { userId };
@@ -45,11 +47,23 @@ export async function GET(request: NextRequest) {
     if (type && type !== "ALL") where.type = type;
     if (categoryId && categoryId !== "ALL") where.categoryId = categoryId;
     if (bucketId && bucketId !== "ALL") where.bucketId = bucketId;
-    if (paymentMethod && paymentMethod !== "ALL") where.paymentMethod = paymentMethod;
+    if (paymentMethod && paymentMethod !== "ALL") {
+      where.AND = [
+        ...(Array.isArray(where.AND) ? (where.AND as unknown[]) : []),
+        {
+          OR: [{ paymentMethod }, { toPaymentMethod: paymentMethod }],
+        },
+      ];
+    }
+    if (tag) {
+      where.tags = { contains: tag, mode: "insensitive" };
+    }
     if (search) {
+      const cleanSearchTag = search.replace(/^#+/, "");
       where.OR = [
         { description: { contains: search, mode: "insensitive" } },
         { note: { contains: search, mode: "insensitive" } },
+        { tags: { contains: cleanSearchTag, mode: "insensitive" } },
       ];
     }
 
@@ -80,12 +94,19 @@ interface IncomingTxPayload {
   description: string;
   note?: string | null;
   paymentMethod?: string;
+  toPaymentMethod?: string | null;
+  tags?: string | null;
   date?: string;
   categoryId?: string | null;
   bucketId?: string | null;
   toBucketId?: string | null;
   autoAllocate?: boolean;
   allocations?: Array<{ bucketId: string; percentage: number; amount: number }>;
+  splitBill?: {
+    totalPeople: number;
+    owedAmount: number;
+    counterparty?: string;
+  } | null;
 }
 
 export async function POST(request: NextRequest) {
@@ -135,6 +156,7 @@ export async function POST(request: NextRequest) {
 
       const txType = item.type || "EXPENSE";
       const category = item.categoryId ? catMap.get(item.categoryId) : undefined;
+      const cleanTags = normalizeTagsString(item.tags);
 
       if (txType === "INCOME") {
         const shouldAllocate = item.autoAllocate !== false;
@@ -164,6 +186,7 @@ export async function POST(request: NextRequest) {
             description: item.description?.trim() || "Thu nhập mới",
             note: item.note ?? null,
             paymentMethod: item.paymentMethod || "BANK_TRANSFER",
+            tags: cleanTags,
             date: txDate,
             categoryId: category?.id ?? null,
             isAllocated: allocRows.length > 0,
@@ -193,6 +216,7 @@ export async function POST(request: NextRequest) {
             description: item.description?.trim() || "Chi tiêu mới",
             note: item.note ?? null,
             paymentMethod: item.paymentMethod || "BANK_TRANSFER",
+            tags: cleanTags,
             date: txDate,
             categoryId: category?.id ?? null,
             bucketId: resolvedBucketId,
@@ -209,6 +233,30 @@ export async function POST(request: NextRequest) {
           created.categoryId,
           created.bucketId
         );
+
+        // If Split Bill is enabled, automatically create a LENT DebtRecord for the group's owed share
+        if (
+          item.splitBill &&
+          Number(item.splitBill.owedAmount) > 0 &&
+          Number(item.splitBill.totalPeople) >= 2
+        ) {
+          const owed = Math.round(Number(item.splitBill.owedAmount));
+          const people = Math.round(Number(item.splitBill.totalPeople));
+          await prisma.debtRecord.create({
+            data: {
+              userId,
+              kind: "LENT",
+              title: `Chia tiền: ${created.description}`,
+              counterparty:
+                item.splitBill.counterparty?.trim() || `Nhóm ${people} người`,
+              totalAmount: owed,
+              remainingAmount: owed,
+              monthlyPayment: 0,
+              status: "ACTIVE",
+              note: `Tổng bill ${Math.round(amount + owed).toLocaleString("vi-VN")} ₫ chia ${people} người`,
+            },
+          });
+        }
       } else {
         // TRANSFER
         const created = await prisma.transaction.create({
@@ -219,6 +267,7 @@ export async function POST(request: NextRequest) {
             description: item.description?.trim() || "Chuyển tiền giữa các hũ",
             note: item.note ?? null,
             paymentMethod: item.paymentMethod || "BANK_TRANSFER",
+            tags: cleanTags,
             date: txDate,
             bucketId: item.bucketId ?? null,
             toBucketId: item.toBucketId ?? null,

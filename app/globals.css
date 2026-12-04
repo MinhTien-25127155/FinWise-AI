@@ -556,3 +556,17 @@ dialog::backdrop {
     scroll-behavior: auto !important;
   }
 }
+
+/* Clean A4 PDF printing for /report */
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .surface-card {
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    background: #ffffff !important;
+  }
+}

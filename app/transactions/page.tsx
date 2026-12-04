@@ -70,10 +70,12 @@ function SwipeableTxCard({
   tx,
   onEdit,
   onDelete,
+  onSelectTag,
 }: {
   tx: TransactionDTO;
   onEdit: () => void;
   onDelete: () => void;
+  onSelectTag: (tag: string) => void;
 }) {
   const [offsetX, setOffsetX] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -177,7 +179,9 @@ function SwipeableTxCard({
                 {tx.description}
               </p>
               <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                {PAYMENT_METHOD_LABELS[tx.paymentMethod] ?? tx.paymentMethod}
+                {tx.toPaymentMethod
+                  ? `${PAYMENT_METHOD_LABELS[tx.paymentMethod] ?? tx.paymentMethod} → ${PAYMENT_METHOD_LABELS[tx.toPaymentMethod] ?? tx.toPaymentMethod}`
+                  : PAYMENT_METHOD_LABELS[tx.paymentMethod] ?? tx.paymentMethod}
                 {tx.bucket?.name ? ` · ${tx.bucket.name}` : ""}
               </p>
             </div>
@@ -200,8 +204,26 @@ function SwipeableTxCard({
           <div className="flex flex-wrap items-center gap-1.5 min-w-0">
             <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
               {tx.category?.name ??
-                (tx.type === "TRANSFER" ? "Chuyển quỹ" : "Khác")}
+                (tx.toPaymentMethod
+                  ? "Chuyển ví"
+                  : tx.type === "TRANSFER"
+                    ? "Chuyển quỹ"
+                    : "Khác")}
             </span>
+            {tx.tags &&
+              tx.tags
+                .split(",")
+                .filter(Boolean)
+                .map((tg) => (
+                  <button
+                    key={tg}
+                    type="button"
+                    onClick={() => onSelectTag(tg)}
+                    className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-teal-500/12 text-teal-800 dark:text-teal-200"
+                  >
+                    #{tg}
+                  </button>
+                ))}
           </div>
           <div className="inline-flex items-center gap-1.5 shrink-0">
             {tx.type !== "TRANSFER" && (
@@ -249,6 +271,7 @@ export default function TransactionsPage() {
   const [categoryId, setCategoryId] = useState("ALL");
   const [bucketId, setBucketId] = useState("ALL");
   const [paymentMethod, setPaymentMethod] = useState("ALL");
+  const [tagFilter, setTagFilter] = useState("");
   const [search, setSearch] = useState("");
 
   // Modals
@@ -257,7 +280,7 @@ export default function TransactionsPage() {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
 
-  // Sync deep-link filters from Dashboard wallet/bucket taps (?bucketId=...&paymentMethod=...)
+  // Sync deep-link filters from Dashboard wallet/bucket/heatmap/tag taps
   useEffect(() => {
     let cancelled = false;
     queueMicrotask(() => {
@@ -266,9 +289,17 @@ export default function TransactionsPage() {
       const bId = params.get("bucketId");
       const pm = params.get("paymentMethod");
       const t = params.get("type");
+      const tg = params.get("tag");
+      const r = params.get("range");
+      const f = params.get("from");
+      const to = params.get("to");
       if (bId) setBucketId(bId);
       if (pm) setPaymentMethod(pm);
       if (t) setTypeFilter(t);
+      if (tg) setTagFilter(tg);
+      if (r) setRange(r);
+      if (f) setFromDate(f);
+      if (to) setToDate(to);
     });
     return () => {
       cancelled = true;
@@ -306,6 +337,7 @@ export default function TransactionsPage() {
         paymentMethod,
       });
       if (search.trim()) params.set("search", search.trim());
+      if (tagFilter.trim()) params.set("tag", tagFilter.trim());
       if (range === "custom") {
         if (fromDate) params.set("from", fromDate);
         if (toDate) params.set("to", toDate);
@@ -336,6 +368,7 @@ export default function TransactionsPage() {
     categoryId,
     bucketId,
     paymentMethod,
+    tagFilter,
     search,
     reloadSeq,
   ]);
@@ -387,6 +420,7 @@ export default function TransactionsPage() {
     categoryId !== "ALL",
     bucketId !== "ALL",
     paymentMethod !== "ALL",
+    Boolean(tagFilter),
   ].filter(Boolean).length;
 
   const totalIncome = transactions
@@ -564,15 +598,23 @@ export default function TransactionsPage() {
               </button>
             );
           })}
+          {tagFilter && (
+            <span className="shrink-0 min-h-[34px] inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold bg-teal-500/15 text-teal-800 dark:text-teal-200">
+              #{tagFilter}
+            </span>
+          )}
           {(activeAdvancedFilterCount > 0 || typeFilter !== "ALL" || search.trim()) && (
             <button
               type="button"
               onClick={() => {
                 setRange("month");
+                setFromDate("");
+                setToDate("");
                 setTypeFilter("ALL");
                 setCategoryId("ALL");
                 setBucketId("ALL");
                 setPaymentMethod("ALL");
+                setTagFilter("");
                 setSearch("");
               }}
               className="shrink-0 min-h-[34px] px-3 py-1 rounded-full text-[11px] font-semibold bg-rose-500/10 text-rose-700 dark:text-rose-300 active:scale-95 transition-all"
@@ -754,6 +796,7 @@ export default function TransactionsPage() {
                       setModalOpen(true);
                     }}
                     onDelete={() => handleDelete(tx)}
+                    onSelectTag={(tg) => setTagFilter(tg)}
                   />
                 ))}
               </div>
@@ -817,6 +860,23 @@ export default function TransactionsPage() {
                       <p className="font-semibold text-[var(--text-primary)]">
                         {tx.description}
                       </p>
+                      {tx.tags && (
+                        <div className="flex flex-wrap gap-1 mt-1">
+                          {tx.tags
+                            .split(",")
+                            .filter(Boolean)
+                            .map((tg) => (
+                              <button
+                                key={tg}
+                                type="button"
+                                onClick={() => setTagFilter(tg)}
+                                className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-teal-500/12 text-teal-800 dark:text-teal-200"
+                              >
+                                #{tg}
+                              </button>
+                            ))}
+                        </div>
+                      )}
                       {tx.note && (
                         <p className="text-xs text-[var(--text-muted)] mt-0.5">
                           {tx.note}
@@ -835,8 +895,10 @@ export default function TransactionsPage() {
                           {tx.isAllocated ? "Đã chia vào các hũ" : "Chưa phân bổ"}
                         </span>
                       ) : tx.type === "TRANSFER" ? (
-                        <span className="text-blue-600 dark:text-blue-400 font-semibold">
-                          {tx.bucket?.name} → {tx.toBucket?.name}
+                        <span className="text-sky-600 dark:text-sky-400 font-semibold">
+                          {tx.toPaymentMethod
+                            ? `${PAYMENT_METHOD_LABELS[tx.paymentMethod] ?? tx.paymentMethod} → ${PAYMENT_METHOD_LABELS[tx.toPaymentMethod] ?? tx.toPaymentMethod}`
+                            : `${tx.bucket?.name} → ${tx.toBucket?.name}`}
                         </span>
                       ) : (
                         <span className="font-medium text-[var(--text-secondary)]">

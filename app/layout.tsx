@@ -3,6 +3,7 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ToastProvider } from "@/components/ToastProvider";
 import { AppShell } from "@/components/AppShell";
+import { AppLockProvider } from "@/components/AppLockProvider";
 import { PwaRegister } from "@/components/PwaRegister";
 
 export const metadata: Metadata = {
@@ -60,7 +61,9 @@ export default function RootLayout({
         <ThemeProvider>
           <ToastProvider>
             <PwaRegister />
-            <AppShell>{children}</AppShell>
+            <AppLockProvider>
+              <AppShell>{children}</AppShell>
+            </AppLockProvider>
           </ToastProvider>
         </ThemeProvider>
       </body>
