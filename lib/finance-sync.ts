@@ -23,7 +23,7 @@ export async function getOrCreateProfile(
   });
   if (!profile) {
     const defaultMethod = await prisma.allocationMethod.findFirst({
-      where: { code: "50_30_20" },
+      where: { userId, code: "50_30_20" },
     });
     profile = await prisma.userProfile.create({
       data: {
@@ -46,6 +46,7 @@ export async function recalculateMonthFinance(
   const profile = await getOrCreateProfile(userId);
 
   const methods = await prisma.allocationMethod.findMany({
+    where: { userId },
     include: {
       buckets: {
         orderBy: { sortOrder: "asc" },

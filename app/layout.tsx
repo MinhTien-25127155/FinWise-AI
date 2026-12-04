@@ -3,6 +3,7 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ToastProvider } from "@/components/ToastProvider";
 import { AppShell } from "@/components/AppShell";
+import { PwaRegister } from "@/components/PwaRegister";
 
 export const metadata: Metadata = {
   title: "FinWise AI — Sổ Thu Chi Thông Minh & Phân Bổ Dòng Tiền",
@@ -58,6 +59,7 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col">
         <ThemeProvider>
           <ToastProvider>
+            <PwaRegister />
             <AppShell>{children}</AppShell>
           </ToastProvider>
         </ThemeProvider>

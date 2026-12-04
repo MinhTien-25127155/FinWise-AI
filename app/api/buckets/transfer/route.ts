@@ -29,8 +29,8 @@ export async function POST(request: NextRequest) {
     }
 
     const [fromBucket, toBucket] = await Promise.all([
-      prisma.bucket.findUnique({ where: { id: fromBucketId } }),
-      prisma.bucket.findUnique({ where: { id: toBucketId } }),
+      prisma.bucket.findFirst({ where: { id: fromBucketId, method: { userId } } }),
+      prisma.bucket.findFirst({ where: { id: toBucketId, method: { userId } } }),
     ]);
 
     if (!fromBucket || !toBucket) {

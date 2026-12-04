@@ -9,7 +9,7 @@ import { ensureSystemMethodsAndCategories, seedDatabase } from "@/lib/seed-servi
 
 export async function POST(request: NextRequest) {
   try {
-    await ensureSystemMethodsAndCategories();
+    await ensureSystemMethodsAndCategories("default-user");
     const body = await request.json();
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");
@@ -29,6 +29,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    await ensureSystemMethodsAndCategories(user.id);
     // Ensure demo account has seeded data if empty
     if (user.id === "default-user") {
       await seedDatabase({ reset: false, userId: "default-user" });

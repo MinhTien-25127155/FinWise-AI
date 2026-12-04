@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Sparkles,
   Camera,
@@ -11,7 +11,32 @@ import {
   ArrowUpRight,
   Wand2,
   Cpu,
+  Mic,
+  MicOff,
 } from "lucide-react";
+
+interface SpeechRecognitionEventLike {
+  results: {
+    length: number;
+    [index: number]: {
+      isFinal: boolean;
+      0: { transcript: string };
+    };
+  };
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  continuous: boolean;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+}
 import { formatVND } from "@/lib/format";
 import type { BucketDTO, CategoryDTO } from "@/types/finance";
 
@@ -56,6 +81,86 @@ export function QuickAIInput({
   const [mode, setMode] = useState<"GEMINI" | "LOCAL_FALLBACK" | null>(null);
   const [drafts, setDrafts] = useState<ParsedDraft[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [listening, setListening] = useState(false);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const voiceTranscriptRef = useRef("");
+
+  useEffect(() => {
+    return () => {
+      try {
+        recognitionRef.current?.abort();
+      } catch {
+        // ignore cleanup errors
+      }
+    };
+  }, []);
+
+  const toggleVoiceInput = () => {
+    if (listening) {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        setListening(false);
+      }
+      return;
+    }
+
+    const w = window as unknown as {
+      SpeechRecognition?: new () => SpeechRecognitionLike;
+      webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+    };
+    const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setError(
+        "Trình duyệt này chưa hỗ trợ ghi âm giọng nói. Hãy dùng Chrome/Edge/Safari mới nhất."
+      );
+      return;
+    }
+
+    setError(null);
+    voiceTranscriptRef.current = "";
+    const rec = new SpeechRec();
+    rec.lang = "vi-VN";
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    rec.continuous = false;
+
+    rec.onresult = (event) => {
+      let combined = "";
+      for (let i = 0; i < event.results.length; i++) {
+        combined += event.results[i][0]?.transcript ?? "";
+      }
+      const cleaned = combined.trim();
+      voiceTranscriptRef.current = cleaned;
+      if (cleaned) setText(cleaned);
+    };
+
+    rec.onerror = (ev) => {
+      setListening(false);
+      if (ev.error === "not-allowed") {
+        setError("Bạn cần cấp quyền Micro để nhập thu chi bằng giọng nói.");
+      } else if (ev.error !== "no-speech" && ev.error !== "aborted") {
+        setError("Không nhận diện được giọng nói. Vui lòng thử nói lại rõ hơn.");
+      }
+    };
+
+    rec.onend = () => {
+      setListening(false);
+      const finalTranscript = voiceTranscriptRef.current.trim();
+      if (finalTranscript) {
+        void handleParse(finalTranscript);
+      }
+    };
+
+    recognitionRef.current = rec;
+    try {
+      setListening(true);
+      rec.start();
+    } catch {
+      setListening(false);
+      setError("Không thể khởi động Micro lúc này.");
+    }
+  };
 
   const handleParse = async (overrideText?: string) => {
     const query = (overrideText ?? text).trim();
@@ -177,20 +282,44 @@ export function QuickAIInput({
         <label htmlFor="quick-ai-input" className="sr-only">
           Nhập câu thu chi tiếng Việt tự nhiên
         </label>
-        <input
-          id="quick-ai-input"
-          type="text"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              handleParse();
+        <div className="flex items-center gap-2 flex-1 min-w-0">
+          <input
+            id="quick-ai-input"
+            type="text"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                handleParse();
+              }
+            }}
+            placeholder={
+              listening
+                ? "Đang nghe tiếng Việt... (VD: ăn phở 55k, đổ xăng 100k)"
+                : 'VD: "Ăn bún bò 50k, đổ xăng 120k, lương 15tr"'
             }
-          }}
-          placeholder='VD: "Ăn bún bò 50k, đổ xăng 120k, lương 15tr"'
-          className="flex-1 min-h-[48px] rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-4 py-2.5 text-base sm:text-sm placeholder:text-[var(--text-muted)] focus:border-blue-600 transition-colors duration-200"
-        />
+            className="flex-1 min-w-0 min-h-[48px] rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-4 py-2.5 text-base sm:text-sm placeholder:text-[var(--text-muted)] focus:border-teal-600 transition-colors duration-200"
+          />
+          <button
+            type="button"
+            onClick={toggleVoiceInput}
+            aria-label={listening ? "Dừng ghi âm giọng nói" : "Nhập bằng giọng nói tiếng Việt"}
+            aria-pressed={listening}
+            title="Nói tiếng Việt để ghi thu chi"
+            className={`h-12 w-12 inline-flex items-center justify-center rounded-2xl border shrink-0 active:scale-95 transition-all ${
+              listening
+                ? "border-rose-500 bg-rose-600 text-white shadow-md shadow-rose-600/35 animate-pulse"
+                : "border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] text-teal-700 dark:text-teal-300"
+            }`}
+          >
+            {listening ? (
+              <MicOff className="h-4.5 w-4.5" aria-hidden="true" />
+            ) : (
+              <Mic className="h-4.5 w-4.5" aria-hidden="true" />
+            )}
+          </button>
+        </div>
         <button
           type="submit"
           disabled={parsing || !text.trim()}

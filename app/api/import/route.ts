@@ -4,6 +4,7 @@ import { getActiveUserId } from "@/lib/auth";
 import { getOrCreateProfile, recalculateMonthFinance } from "@/lib/finance-sync";
 import { parseBankStatementBuffer } from "@/lib/statement-import";
 import { calculateAllocation } from "@/lib/allocation-engine";
+import { matchLearnedRule } from "@/lib/category-learner";
 import { getMonthKey } from "@/lib/format";
 
 export async function POST(request: NextRequest) {
@@ -12,17 +13,18 @@ export async function POST(request: NextRequest) {
     const contentType = request.headers.get("content-type") || "";
 
     const profile = await getOrCreateProfile(userId);
-    const [categories, activeMethod] = await Promise.all([
-      prisma.category.findMany(),
+    const [categories, activeMethod, learnedRules] = await Promise.all([
+      prisma.category.findMany({ where: { userId } }),
       profile.activeMethodId
-        ? prisma.allocationMethod.findUnique({
-            where: { id: profile.activeMethodId },
+        ? prisma.allocationMethod.findFirst({
+            where: { id: profile.activeMethodId, userId },
             include: { buckets: { orderBy: { sortOrder: "asc" } } },
           })
         : prisma.allocationMethod.findFirst({
-            where: { code: "50_30_20" },
+            where: { userId, code: "50_30_20" },
             include: { buckets: { orderBy: { sortOrder: "asc" } } },
           }),
+      prisma.categoryRule.findMany({ where: { userId } }),
     ]);
 
     const buckets = activeMethod?.buckets ?? [];
@@ -40,6 +42,24 @@ export async function POST(request: NextRequest) {
 
       const buf = Buffer.from(await file.arrayBuffer());
       const preview = parseBankStatementBuffer(buf, file.name, categories, buckets);
+      if (learnedRules.length > 0 && Array.isArray(preview.rows)) {
+        const catMap = new Map(categories.map((c) => [c.id, c]));
+        const bucketMap = new Map(buckets.map((b) => [b.id, b]));
+        preview.rows = preview.rows.map((row) => {
+          if (row.type !== "EXPENSE") return row;
+          const rule = matchLearnedRule(row.description, learnedRules);
+          if (!rule) return row;
+          const cat = rule.categoryId ? catMap.get(rule.categoryId) : undefined;
+          const bucket = rule.bucketId ? bucketMap.get(rule.bucketId) : undefined;
+          return {
+            ...row,
+            categoryId: cat?.id ?? row.categoryId,
+            categoryName: cat?.name ?? row.categoryName,
+            bucketId: bucket?.id ?? row.bucketId,
+            bucketName: bucket?.name ?? row.bucketName,
+          };
+        });
+      }
       return NextResponse.json({ preview, fileName: file.name });
     }
 

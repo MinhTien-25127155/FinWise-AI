@@ -37,6 +37,188 @@ const TYPE_PILLS = [
   { value: "TRANSFER", label: "Chuyển quỹ" },
 ];
 
+const QUICK_RANGE_PILLS = [
+  { value: "today", label: "Hôm nay" },
+  { value: "week", label: "Tuần này" },
+  { value: "month", label: "Tháng này" },
+];
+
+function formatDayGroupLabel(dateStr: string): string {
+  const d = new Date(dateStr);
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+  const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const yestKey = `${yest.getFullYear()}-${yest.getMonth()}-${yest.getDate()}`;
+  const dKey = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+
+  if (dKey === todayKey) return "Hôm nay";
+  if (dKey === yestKey) return "Hôm qua";
+  return d.toLocaleDateString("vi-VN", {
+    weekday: "short",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+}
+
+function getLocalDayKey(dateStr: string): string {
+  const d = new Date(dateStr);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function SwipeableTxCard({
+  tx,
+  onEdit,
+  onDelete,
+}: {
+  tx: TransactionDTO;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const [offsetX, setOffsetX] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const startXRef = React.useRef<number | null>(null);
+  const startYRef = React.useRef<number | null>(null);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    startXRef.current = e.touches[0].clientX;
+    startYRef.current = e.touches[0].clientY;
+    setDragging(true);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (startXRef.current === null || startYRef.current === null) return;
+    const dx = e.touches[0].clientX - startXRef.current;
+    const dy = e.touches[0].clientY - startYRef.current;
+    if (Math.abs(dy) > Math.abs(dx)) return;
+    if (dx < 0) {
+      setOffsetX(Math.max(-108, dx));
+    } else if (offsetX < 0) {
+      setOffsetX(Math.min(0, offsetX + dx));
+    }
+  };
+
+  const handleTouchEnd = () => {
+    setDragging(false);
+    setOffsetX((curr) => (curr < -48 ? -104 : 0));
+    startXRef.current = null;
+    startYRef.current = null;
+  };
+
+  return (
+    <div className="relative overflow-hidden rounded-2xl">
+      {/* Revealed quick action strip on swipe-left */}
+      <div className="absolute inset-y-0 right-0 w-[104px] flex items-stretch">
+        {tx.type !== "TRANSFER" && (
+          <button
+            type="button"
+            onClick={() => {
+              setOffsetX(0);
+              onEdit();
+            }}
+            aria-label={`Sửa nhanh ${tx.description}`}
+            className="flex-1 bg-sky-600 text-white flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold"
+          >
+            <Pencil className="h-4 w-4" aria-hidden="true" />
+            <span>Sửa</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            setOffsetX(0);
+            onDelete();
+          }}
+          aria-label={`Xóa nhanh ${tx.description}`}
+          className="flex-1 bg-rose-600 text-white flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold"
+        >
+          <Trash2 className="h-4 w-4" aria-hidden="true" />
+          <span>Xóa</span>
+        </button>
+      </div>
+
+      {/* Foreground Card */}
+      <div
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        style={{
+          transform: `translateX(${offsetX}px)`,
+          transition: dragging ? "none" : "transform 180ms ease-out",
+        }}
+        className="surface-card rounded-2xl p-3.5 space-y-2.5 relative bg-[var(--bg-surface-solid)]"
+      >
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <IconBadge
+              name={tx.category?.icon ?? "Wallet"}
+              color={
+                tx.type === "INCOME"
+                  ? "#10B981"
+                  : tx.type === "TRANSFER"
+                    ? "#0284C7"
+                    : tx.category?.color ?? "#64748B"
+              }
+              size={16}
+              className="h-9 w-9 mt-0.5"
+            />
+            <div className="min-w-0">
+              <p className="font-semibold text-sm text-[var(--text-primary)] leading-snug">
+                {tx.description}
+              </p>
+              <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                {PAYMENT_METHOD_LABELS[tx.paymentMethod] ?? tx.paymentMethod}
+                {tx.bucket?.name ? ` · ${tx.bucket.name}` : ""}
+              </p>
+            </div>
+          </div>
+          <span
+            className={`text-sm font-bold tabular-nums shrink-0 ${
+              tx.type === "INCOME"
+                ? "text-emerald-600 dark:text-emerald-400"
+                : tx.type === "TRANSFER"
+                  ? "text-sky-600 dark:text-sky-400"
+                  : "text-rose-600 dark:text-rose-400"
+            }`}
+          >
+            {tx.type === "INCOME" ? "+" : tx.type === "EXPENSE" ? "-" : ""}
+            {formatVND(tx.amount)}
+          </span>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
+              {tx.category?.name ??
+                (tx.type === "TRANSFER" ? "Chuyển quỹ" : "Khác")}
+            </span>
+          </div>
+          <div className="inline-flex items-center gap-1.5 shrink-0">
+            {tx.type !== "TRANSFER" && (
+              <button
+                type="button"
+                onClick={onEdit}
+                aria-label={`Sửa ${tx.description}`}
+                className="h-9 w-9 inline-flex items-center justify-center rounded-xl bg-[var(--bg-subtle)]/80 text-[var(--text-secondary)] hover:text-teal-600 active:scale-95 transition-all"
+              >
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onDelete}
+              aria-label={`Xóa ${tx.description}`}
+              className="h-9 w-9 inline-flex items-center justify-center rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 active:scale-95 transition-all"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function TransactionsPage() {
   const { pushToast } = useToast();
   const [transactions, setTransactions] = useState<TransactionDTO[]>([]);
@@ -186,6 +368,32 @@ export default function TransactionsPage() {
     .filter((t) => t.type === "EXPENSE")
     .reduce((s, t) => s + t.amount, 0);
 
+  // Group transactions by local calendar day for mobile timeline
+  const dayGroups = React.useMemo(() => {
+    const map = new Map<
+      string,
+      { key: string; label: string; expense: number; income: number; items: TransactionDTO[] }
+    >();
+    for (const tx of transactions) {
+      const k = getLocalDayKey(tx.date);
+      let grp = map.get(k);
+      if (!grp) {
+        grp = {
+          key: k,
+          label: formatDayGroupLabel(tx.date),
+          expense: 0,
+          income: 0,
+          items: [],
+        };
+        map.set(k, grp);
+      }
+      grp.items.push(tx);
+      if (tx.type === "EXPENSE") grp.expense += tx.amount;
+      if (tx.type === "INCOME") grp.income += tx.amount;
+    }
+    return Array.from(map.values());
+  }, [transactions]);
+
   return (
     <div className="space-y-4 sm:space-y-6">
       {/* Header */}
@@ -287,7 +495,7 @@ export default function TransactionsPage() {
           </button>
         </div>
 
-        {/* Quick Type Pills */}
+        {/* Quick Type Pills + Quick Date Chips */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
           {TYPE_PILLS.map((pill) => {
             const active = typeFilter === pill.value;
@@ -307,13 +515,34 @@ export default function TransactionsPage() {
               </button>
             );
           })}
+        </div>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          {QUICK_RANGE_PILLS.map((rp) => {
+            const active = range === rp.value;
+            return (
+              <button
+                key={rp.value}
+                type="button"
+                onClick={() => setRange(rp.value)}
+                aria-pressed={active}
+                className={`shrink-0 min-h-[34px] px-3 py-1 rounded-full text-[11px] font-semibold border transition-all active:scale-95 ${
+                  active
+                    ? "border-teal-500/40 bg-teal-500/12 text-teal-700 dark:text-teal-300"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] text-[var(--text-muted)]"
+                }`}
+              >
+                {rp.label}
+              </button>
+            );
+          })}
           {range === "month" && (
             <input
               type="month"
               aria-label="Chọn tháng lọc"
               value={monthKey}
               onChange={(e) => e.target.value && setMonthKey(e.target.value)}
-              className="md:hidden shrink-0 ml-auto min-h-[36px] rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-1 text-xs font-semibold"
+              className="md:hidden shrink-0 ml-auto min-h-[34px] rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-1 text-xs font-semibold"
             />
           )}
         </div>
@@ -440,99 +669,49 @@ export default function TransactionsPage() {
         </div>
       </div>
 
-      {/* Mobile Card List (visible on < md for effortless 375px reading) */}
-      <div className="md:hidden space-y-2.5">
+      {/* Mobile Date-Grouped Card List with Swipe-to-Reveal Actions */}
+      <div className="md:hidden space-y-4">
         {loading ? (
           <div className="surface-card rounded-2xl p-8 text-center text-sm text-[var(--text-muted)]">
             Đang tải danh sách giao dịch...
           </div>
-        ) : transactions.length === 0 ? (
+        ) : dayGroups.length === 0 ? (
           <div className="surface-card rounded-2xl p-8 text-center text-sm text-[var(--text-muted)]">
             Không tìm thấy giao dịch nào khớp bộ lọc.
           </div>
         ) : (
-          transactions.map((tx) => (
-            <div
-              key={tx.id}
-              className="surface-card rounded-2xl p-3.5 space-y-2.5"
-            >
-              <div className="flex items-start justify-between gap-2.5">
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <IconBadge
-                    name={tx.category?.icon ?? "Wallet"}
-                    color={
-                      tx.type === "INCOME"
-                        ? "#10B981"
-                        : tx.type === "TRANSFER"
-                          ? "#2563EB"
-                          : tx.category?.color ?? "#64748B"
-                    }
-                    size={16}
-                    className="h-9 w-9 mt-0.5"
-                  />
-                  <div className="min-w-0">
-                    <p className="font-semibold text-sm text-[var(--text-primary)] leading-snug">
-                      {tx.description}
-                    </p>
-                    <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                      {new Date(tx.date).toLocaleDateString("vi-VN")} ·{" "}
-                      {PAYMENT_METHOD_LABELS[tx.paymentMethod] ?? tx.paymentMethod}
-                    </p>
-                  </div>
-                </div>
-                <span
-                  className={`text-sm font-bold tabular-nums shrink-0 ${
-                    tx.type === "INCOME"
-                      ? "text-emerald-600 dark:text-emerald-400"
-                      : tx.type === "TRANSFER"
-                        ? "text-blue-600 dark:text-blue-400"
-                        : "text-rose-600 dark:text-rose-400"
-                  }`}
-                >
-                  {tx.type === "INCOME"
-                    ? "+"
-                    : tx.type === "EXPENSE"
-                      ? "-"
-                      : ""}
-                  {formatVND(tx.amount)}
+          dayGroups.map((group) => (
+            <div key={group.key} className="space-y-2">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-xs font-bold text-[var(--text-secondary)]">
+                  {group.label}
                 </span>
-              </div>
-
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
-                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                  <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
-                    {tx.category?.name ??
-                      (tx.type === "TRANSFER" ? "Chuyển quỹ" : "Khác")}
-                  </span>
-                  {tx.bucket?.name && (
-                    <span className="text-[11px] text-[var(--text-muted)] truncate">
-                      {tx.bucket.name}
+                <div className="flex items-center gap-2 text-[11px] font-bold tabular-nums">
+                  {group.income > 0 && (
+                    <span className="text-emerald-600 dark:text-emerald-400">
+                      +{formatCompactVND(group.income)}
+                    </span>
+                  )}
+                  {group.expense > 0 && (
+                    <span className="text-rose-600 dark:text-rose-400">
+                      -{formatCompactVND(group.expense)}
                     </span>
                   )}
                 </div>
-                <div className="inline-flex items-center gap-2 shrink-0">
-                  {tx.type !== "TRANSFER" && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditTx(tx);
-                        setModalOpen(true);
-                      }}
-                      aria-label={`Sửa ${tx.description}`}
-                      className="h-10 w-10 inline-flex items-center justify-center rounded-xl bg-[var(--bg-subtle)]/80 text-[var(--text-secondary)] hover:text-blue-600 active:scale-95 transition-all"
-                    >
-                      <Pencil className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(tx)}
-                    aria-label={`Xóa ${tx.description}`}
-                    className="h-10 w-10 inline-flex items-center justify-center rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 active:scale-95 transition-all"
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
+              </div>
+
+              <div className="space-y-2">
+                {group.items.map((tx) => (
+                  <SwipeableTxCard
+                    key={tx.id}
+                    tx={tx}
+                    onEdit={() => {
+                      setEditTx(tx);
+                      setModalOpen(true);
+                    }}
+                    onDelete={() => handleDelete(tx)}
+                  />
+                ))}
               </div>
             </div>
           ))

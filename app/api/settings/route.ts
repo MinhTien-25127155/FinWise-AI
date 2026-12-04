@@ -2,17 +2,36 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveUserId } from "@/lib/auth";
 import { getOrCreateProfile, recalculateMonthFinance } from "@/lib/finance-sync";
-import { seedDatabase } from "@/lib/seed-service";
+import { ensureSystemMethodsAndCategories, seedDatabase } from "@/lib/seed-service";
+import { computeWalletBalances } from "@/lib/wallet-service";
 import { resolveBucketForCategory } from "@/lib/allocation-engine";
 import { getMonthKey } from "@/lib/format";
 
 export async function GET() {
   try {
     const userId = await getActiveUserId();
+    await ensureSystemMethodsAndCategories(userId);
     const profile = await getOrCreateProfile(userId);
-    const categories = await prisma.category.findMany({
-      orderBy: [{ type: "asc" }, { name: "asc" }],
-    });
+    const [categories, wallets, rules, buckets] = await Promise.all([
+      prisma.category.findMany({
+        where: { userId },
+        orderBy: [{ type: "asc" }, { name: "asc" }],
+      }),
+      computeWalletBalances(userId),
+      prisma.categoryRule.findMany({
+        where: { userId },
+        orderBy: [{ hitCount: "desc" }, { updatedAt: "desc" }],
+        take: 40,
+      }),
+      prisma.bucket.findMany({
+        where: { method: { userId } },
+        select: { id: true, name: true },
+      }),
+    ]);
+
+    const catNameMap = new Map(categories.map((c) => [c.id, c.name]));
+    const bucketNameMap = new Map(buckets.map((b) => [b.id, b.name]));
+
     return NextResponse.json({
       profile: {
         id: profile.id,
@@ -23,8 +42,21 @@ export async function GET() {
         activeMethodId: profile.activeMethodId,
         hasCustomApiKey: Boolean(profile.geminiApiKey?.trim()),
         envHasApiKey: Boolean(process.env.GEMINI_API_KEY?.trim()),
+        telegramChatId: profile.telegramChatId ?? "",
+        hasTelegramToken: Boolean(profile.telegramBotToken?.trim()),
+        telegramDigestEnabled: profile.telegramDigestEnabled,
       },
       categories,
+      wallets,
+      learnedRules: rules.map((r) => ({
+        id: r.id,
+        keyword: r.keyword,
+        categoryId: r.categoryId,
+        categoryName: r.categoryId ? catNameMap.get(r.categoryId) ?? null : null,
+        bucketId: r.bucketId,
+        bucketName: r.bucketId ? bucketNameMap.get(r.bucketId) ?? null : null,
+        hitCount: r.hitCount,
+      })),
     });
   } catch (error) {
     console.error("GET /api/settings error:", error);
@@ -43,8 +75,8 @@ export async function PATCH(request: NextRequest) {
     if (body.action === "createCategory") {
       const profile = await getOrCreateProfile(userId);
       const activeMethod = profile.activeMethodId
-        ? await prisma.allocationMethod.findUnique({
-            where: { id: profile.activeMethodId },
+        ? await prisma.allocationMethod.findFirst({
+            where: { id: profile.activeMethodId, userId },
             include: { buckets: true },
           })
         : null;
@@ -56,6 +88,7 @@ export async function PATCH(request: NextRequest) {
 
       const created = await prisma.category.create({
         data: {
+          userId,
           name: String(body.name || "Danh mục mới").trim(),
           type: body.type === "INCOME" ? "INCOME" : "EXPENSE",
           icon: body.icon || "Tag",
@@ -68,7 +101,16 @@ export async function PATCH(request: NextRequest) {
     }
 
     if (body.action === "deleteCategory" && body.categoryId) {
-      await prisma.category.delete({ where: { id: body.categoryId } });
+      await prisma.category.deleteMany({
+        where: { id: String(body.categoryId), userId },
+      });
+      return NextResponse.json({ deleted: true });
+    }
+
+    if (body.action === "deleteRule" && body.ruleId) {
+      await prisma.categoryRule.deleteMany({
+        where: { id: String(body.ruleId), userId },
+      });
       return NextResponse.json({ deleted: true });
     }
 
@@ -85,6 +127,19 @@ export async function PATCH(request: NextRequest) {
     }
     if (body.geminiApiKey !== undefined) {
       updateData.geminiApiKey = body.geminiApiKey ? String(body.geminiApiKey).trim() : null;
+    }
+    if (body.telegramBotToken !== undefined) {
+      updateData.telegramBotToken = body.telegramBotToken
+        ? String(body.telegramBotToken).trim()
+        : null;
+    }
+    if (body.telegramChatId !== undefined) {
+      updateData.telegramChatId = body.telegramChatId
+        ? String(body.telegramChatId).trim()
+        : null;
+    }
+    if (body.telegramDigestEnabled !== undefined) {
+      updateData.telegramDigestEnabled = Boolean(body.telegramDigestEnabled);
     }
 
     const updated = await prisma.userProfile.update({
@@ -104,6 +159,9 @@ export async function PATCH(request: NextRequest) {
         activeMethodId: updated.activeMethodId,
         hasCustomApiKey: Boolean(updated.geminiApiKey?.trim()),
         envHasApiKey: Boolean(process.env.GEMINI_API_KEY?.trim()),
+        telegramChatId: updated.telegramChatId ?? "",
+        hasTelegramToken: Boolean(updated.telegramBotToken?.trim()),
+        telegramDigestEnabled: updated.telegramDigestEnabled,
       },
     });
   } catch (error) {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveUserId } from "@/lib/auth";
 import { recalculateMonthFinance, getOrCreateProfile } from "@/lib/finance-sync";
+import { ensureSystemMethodsAndCategories } from "@/lib/seed-service";
 import {
   resolveBucketForCategory,
   validatePercentages,
@@ -11,8 +12,10 @@ import { getMonthKey } from "@/lib/format";
 export async function GET() {
   try {
     const userId = await getActiveUserId();
+    await ensureSystemMethodsAndCategories(userId);
     const profile = await getOrCreateProfile(userId);
     const methods = await prisma.allocationMethod.findMany({
+      where: { userId },
       include: { buckets: { orderBy: { sortOrder: "asc" } } },
       orderBy: { isSystem: "desc" },
     });
@@ -32,18 +35,19 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const userId = await getActiveUserId();
+    await ensureSystemMethodsAndCategories(userId);
     const body = await request.json();
     const methodId = body.methodId as string | undefined;
     const code = body.code as string | undefined;
 
     const method = methodId
-      ? await prisma.allocationMethod.findUnique({
-          where: { id: methodId },
+      ? await prisma.allocationMethod.findFirst({
+          where: { id: methodId, userId },
           include: { buckets: { orderBy: { sortOrder: "asc" } } },
         })
       : code
         ? await prisma.allocationMethod.findUnique({
-            where: { code },
+            where: { userId_code: { userId, code } },
             include: { buckets: { orderBy: { sortOrder: "asc" } } },
           })
         : null;
@@ -62,7 +66,7 @@ export async function POST(request: NextRequest) {
 
     // Remap categories' defaultBucketId to the newly active method's buckets
     const categories = await prisma.category.findMany({
-      where: { type: "EXPENSE" },
+      where: { userId, type: "EXPENSE" },
     });
     await prisma.$transaction(
       categories.map((cat) => {
@@ -126,12 +130,12 @@ export async function PATCH(request: NextRequest) {
     }
 
     const method = methodId
-      ? await prisma.allocationMethod.findUnique({
-          where: { id: methodId },
+      ? await prisma.allocationMethod.findFirst({
+          where: { id: methodId, userId },
           include: { buckets: true },
         })
       : await prisma.allocationMethod.findUnique({
-          where: { code: "CUSTOM" },
+          where: { userId_code: { userId, code: "CUSTOM" } },
           include: { buckets: true },
         });
 

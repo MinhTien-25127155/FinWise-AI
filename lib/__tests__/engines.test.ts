@@ -16,6 +16,7 @@ import {
   createSessionToken,
   verifySessionToken,
 } from "../auth";
+import { extractMerchantKeyword, matchLearnedRule } from "../category-learner";
 
 test("parseVietnameseAmount parses k, tr, m, compound, and formatted VND", () => {
   assert.equal(parseVietnameseAmount("50k"), 50_000);
@@ -273,4 +274,23 @@ test("auth password hashing and signed session tokens round-trip securely", () =
   assert.equal(verified?.userId, "u1");
   assert.equal(verified?.email, "test@finwise.vn");
   assert.equal(verifySessionToken(`${token}tampered`), null);
+});
+
+test("category learner extracts clean Vietnamese merchant keywords and matches longest rule", () => {
+  assert.equal(
+    extractMerchantKeyword("Sáng uống Highlands Coffee 55k"),
+    "highlands coffee"
+  );
+  assert.equal(
+    extractMerchantKeyword("Thanh toán GrabBike đi làm 35k"),
+    "grabbike di lam"
+  );
+
+  const rules = [
+    { id: "r1", keyword: "coffee", categoryId: "c-cafe", bucketId: "b-wants", hitCount: 2 },
+    { id: "r2", keyword: "highlands coffee", categoryId: "c-special", bucketId: "b-wants", hitCount: 1 },
+  ];
+  const matched = matchLearnedRule("Mua Highlands Coffee chiều 60k", rules);
+  assert.equal(matched?.id, "r2");
+  assert.equal(matched?.categoryId, "c-special");
 });

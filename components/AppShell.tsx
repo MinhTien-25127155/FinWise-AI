@@ -174,10 +174,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               />
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 leading-tight">
-                  Local-First Encrypted
+                  Cloud Sync · Neon DB
                 </p>
                 <p className="text-[10px] text-[var(--text-muted)] truncate">
-                  SQLite riêng tư trên thiết bị
+                  Đồng bộ bảo mật đa thiết bị
                 </p>
               </div>
             </div>

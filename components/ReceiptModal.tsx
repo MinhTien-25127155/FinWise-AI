@@ -1,10 +1,71 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Camera, Loader2, CheckCircle2, Upload, FileText } from "lucide-react";
 import { ModalDialog } from "./ModalDialog";
 import { formatVND } from "@/lib/format";
 import type { BucketDTO, CategoryDTO } from "@/types/finance";
+
+function formatFileSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+async function compressReceiptImage(file: File): Promise<{
+  file: File;
+  compressedLabel: string | null;
+}> {
+  if (!file.type.startsWith("image/")) {
+    return { file, compressedLabel: null };
+  }
+  const MAX_DIM = 1400;
+  try {
+    const imgUrl = URL.createObjectURL(file);
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Image decode failed"));
+      el.src = imgUrl;
+    });
+    URL.revokeObjectURL(imgUrl);
+
+    const scale = Math.min(1, MAX_DIM / Math.max(img.width || 1, img.height || 1));
+    const width = Math.max(1, Math.round(img.width * scale));
+    const height = Math.max(1, Math.round(img.height * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return { file, compressedLabel: null };
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", 0.82)
+    );
+    if (!blob) return { file, compressedLabel: null };
+
+    // Only keep compressed version if it actually reduces size or image exceeded MAX_DIM
+    if (blob.size >= file.size && scale === 1) {
+      return { file, compressedLabel: null };
+    }
+
+    const baseName = file.name.replace(/\.[^.]+$/, "") || "hoa-don";
+    const optimized = new File([blob], `${baseName}.jpg`, {
+      type: "image/jpeg",
+      lastModified: Date.now(),
+    });
+    return {
+      file: optimized,
+      compressedLabel: `Đã tối ưu ảnh ${formatFileSize(file.size)} → ${formatFileSize(optimized.size)}`,
+    };
+  } catch {
+    return { file, compressedLabel: null };
+  }
+}
 
 interface ReceiptModalProps {
   open: boolean;
@@ -26,11 +87,19 @@ export function ReceiptModal({
   const [scanning, setScanning] = useState(false);
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [compressInfo, setCompressInfo] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [ocrText, setOcrText] = useState<string | null>(null);
   const [mode, setMode] = useState<"GEMINI" | "LOCAL_OCR" | "LOCAL_FALLBACK" | null>(
     null
   );
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
   const [draft, setDraft] = useState<{
     amount: number;
     description: string;
@@ -43,23 +112,29 @@ export function ReceiptModal({
   const expenseCategories = categories.filter((c) => c.type === "EXPENSE");
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const rawFile = e.target.files?.[0];
+    if (!rawFile) return;
 
-    setPreviewUrl(URL.createObjectURL(file));
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(URL.createObjectURL(rawFile));
     setScanning(true);
     setNote(null);
+    setCompressInfo(null);
+    setErrorMsg(null);
     setOcrText(null);
 
     try {
+      const { file: uploadFile, compressedLabel } = await compressReceiptImage(rawFile);
+      setCompressInfo(compressedLabel);
+
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", uploadFile);
 
       const res = await fetch("/api/ai/receipt", {
         method: "POST",
         body: formData,
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.item) {
         setMode(data.mode);
         setNote(data.confidenceNote);
@@ -72,7 +147,13 @@ export function ReceiptModal({
           paymentMethod: data.item.paymentMethod || "CASH",
           date: data.item.date || new Date().toISOString().slice(0, 10),
         });
+      } else {
+        setErrorMsg(
+          data.error || "Không thể đọc ảnh hóa đơn lúc này. Vui lòng thử ảnh rõ nét hơn."
+        );
       }
+    } catch {
+      setErrorMsg("Lỗi kết nối khi tải ảnh hóa đơn. Vui lòng thử lại.");
     } finally {
       setScanning(false);
     }
@@ -157,6 +238,16 @@ export function ReceiptModal({
                       : "Chế độ nhập thủ công"}
                 </span>
               </div>
+              {compressInfo && (
+                <p className="text-[11px] font-semibold text-teal-700 dark:text-teal-300">
+                  {compressInfo}
+                </p>
+              )}
+              {errorMsg && (
+                <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                  {errorMsg}
+                </p>
+              )}
               {note && <p className="text-xs text-[var(--text-secondary)]">{note}</p>}
               {ocrText && (
                 <details className="text-[11px] text-[var(--text-muted)]">

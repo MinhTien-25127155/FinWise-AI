@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getActiveUserId } from "@/lib/auth";
 import { getOrCreateProfile } from "@/lib/finance-sync";
 import { scanReceiptWithAI } from "@/lib/ai-service";
+import { matchLearnedRule } from "@/lib/category-learner";
 
 export async function POST(request: NextRequest) {
   try {
@@ -29,27 +30,48 @@ export async function POST(request: NextRequest) {
     }
 
     const profile = await getOrCreateProfile(userId);
-    const [categories, activeMethod] = await Promise.all([
-      prisma.category.findMany(),
+    const [categories, activeMethod, learnedRules] = await Promise.all([
+      prisma.category.findMany({ where: { userId } }),
       profile.activeMethodId
-        ? prisma.allocationMethod.findUnique({
-            where: { id: profile.activeMethodId },
+        ? prisma.allocationMethod.findFirst({
+            where: { id: profile.activeMethodId, userId },
             include: { buckets: { orderBy: { sortOrder: "asc" } } },
           })
         : prisma.allocationMethod.findFirst({
-            where: { code: "50_30_20" },
+            where: { userId, code: "50_30_20" },
             include: { buckets: { orderBy: { sortOrder: "asc" } } },
           }),
+      prisma.categoryRule.findMany({ where: { userId } }),
     ]);
 
+    const buckets = activeMethod?.buckets ?? [];
     const result = await scanReceiptWithAI(
       imageBase64,
       mimeType,
       fileName,
       categories,
-      activeMethod?.buckets ?? [],
+      buckets,
       profile.geminiApiKey
     );
+
+    if (learnedRules.length > 0 && result.item && result.item.type === "EXPENSE") {
+      const rule = matchLearnedRule(result.item.description, learnedRules);
+      if (rule) {
+        const cat = rule.categoryId
+          ? categories.find((c) => c.id === rule.categoryId)
+          : undefined;
+        const bucket = rule.bucketId
+          ? buckets.find((b) => b.id === rule.bucketId)
+          : undefined;
+        result.item = {
+          ...result.item,
+          categoryId: cat?.id ?? result.item.categoryId,
+          categoryName: cat?.name ?? result.item.categoryName,
+          bucketId: bucket?.id ?? result.item.bucketId,
+          bucketName: bucket?.name ?? result.item.bucketName,
+        };
+      }
+    }
 
     return NextResponse.json(result);
   } catch (error) {

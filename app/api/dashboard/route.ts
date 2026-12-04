@@ -3,12 +3,13 @@ import { prisma } from "@/lib/prisma";
 import { getActiveUserId } from "@/lib/auth";
 import { recalculateMonthFinance } from "@/lib/finance-sync";
 import { ensureSystemMethodsAndCategories, seedDatabase } from "@/lib/seed-service";
+import { computeWalletBalances } from "@/lib/wallet-service";
 import { getMonthBounds, getMonthKey } from "@/lib/format";
 
 export async function GET(request: NextRequest) {
   try {
     const userId = await getActiveUserId();
-    await ensureSystemMethodsAndCategories();
+    await ensureSystemMethodsAndCategories(userId);
 
     if (userId === "default-user") {
       const txCount = await prisma.transaction.count({ where: { userId } });
@@ -21,9 +22,13 @@ export async function GET(request: NextRequest) {
     const monthKey = searchParams.get("month") || getMonthKey();
 
     const sync = await recalculateMonthFinance(monthKey, userId);
-    const [categories, methods, upcomingBills] = await Promise.all([
-      prisma.category.findMany({ orderBy: [{ type: "asc" }, { name: "asc" }] }),
+    const [categories, methods, upcomingBills, wallets] = await Promise.all([
+      prisma.category.findMany({
+        where: { userId },
+        orderBy: [{ type: "asc" }, { name: "asc" }],
+      }),
       prisma.allocationMethod.findMany({
+        where: { userId },
         include: { buckets: { orderBy: { sortOrder: "asc" } } },
         orderBy: { isSystem: "desc" },
       }),
@@ -31,6 +36,7 @@ export async function GET(request: NextRequest) {
         where: { userId, isActive: true },
         orderBy: { dayOfMonth: "asc" },
       }),
+      computeWalletBalances(userId, monthKey),
     ]);
 
     const currentMonthKey = getMonthKey();
@@ -108,6 +114,7 @@ export async function GET(request: NextRequest) {
       methods,
       categories,
       dueBills,
+      wallets,
       kpis: {
         totalIncome: sync.totalIncome,
         totalExpense: sync.totalExpense,

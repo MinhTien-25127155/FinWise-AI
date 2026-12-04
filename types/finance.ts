@@ -83,6 +83,28 @@ export interface HealthScoreDTO {
   optimizationSuggestion: string | null;
 }
 
+export interface WalletDTO {
+  id: string;
+  name: string;
+  paymentMethod: string;
+  initialBalance: number;
+  currentBalance: number;
+  monthIncome: number;
+  monthExpense: number;
+  color: string;
+  icon: string;
+}
+
+export interface CategoryRuleDTO {
+  id: string;
+  keyword: string;
+  categoryId: string | null;
+  categoryName?: string | null;
+  bucketId: string | null;
+  bucketName?: string | null;
+  hitCount: number;
+}
+
 export type DashboardResponse = DashboardPayload;
 
 export interface DashboardPayload {
@@ -99,6 +121,7 @@ export interface DashboardPayload {
   activeMethod: AllocationMethodDTO;
   methods: AllocationMethodDTO[];
   categories: CategoryDTO[];
+  wallets?: WalletDTO[];
   dueBills?: Array<{
     id: string;
     name: string;

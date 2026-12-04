@@ -475,6 +475,74 @@ export default function DashboardPage() {
         onSaved={handleTransactionSaved}
       />
 
+      {/* Row 2.5: Multi-Wallet Real Balance Strip */}
+      {data.wallets && data.wallets.length > 0 && (
+        <section aria-label="Số dư các ví thanh toán" className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm sm:text-base font-bold tracking-tight">
+                Số Dư Theo Ví
+              </h2>
+              <p className="text-[11px] sm:text-xs text-[var(--text-muted)]">
+                Tự động cộng trừ theo từng phương thức thanh toán
+              </p>
+            </div>
+            <Link
+              href="/settings#wallets"
+              className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold text-teal-700 dark:text-teal-400 hover:bg-teal-500/10 transition-colors"
+            >
+              Chỉnh số dư
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
+          <div className="flex sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 overflow-x-auto sm:overflow-visible snap-x snap-mandatory no-scrollbar -mx-3.5 px-3.5 sm:mx-0 sm:px-0 pb-0.5">
+            {data.wallets.map((w) => {
+              const netMonth = w.monthIncome - w.monthExpense;
+              return (
+                <div
+                  key={w.id}
+                  className="min-w-[66vw] sm:min-w-0 snap-start surface-card rounded-2xl p-3.5 flex flex-col justify-between gap-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <IconBadge
+                        name={w.icon}
+                        color={w.color}
+                        size={15}
+                        className="h-8 w-8 rounded-xl shrink-0"
+                      />
+                      <span className="text-xs font-bold truncate">
+                        {w.name}
+                      </span>
+                    </div>
+                    <span
+                      className={`text-[10.5px] font-bold tabular-nums shrink-0 ${
+                        netMonth >= 0
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-rose-600 dark:text-rose-400"
+                      }`}
+                    >
+                      {netMonth > 0 ? "+" : netMonth < 0 ? "-" : ""}
+                      {money(Math.abs(netMonth), true)}
+                    </span>
+                  </div>
+                  <p
+                    className={`text-base sm:text-lg font-extrabold tabular-nums truncate ${
+                      w.currentBalance < 0
+                        ? "text-rose-600 dark:text-rose-400"
+                        : "text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {w.currentBalance < 0 && !hideBalances ? "-" : ""}
+                    {money(Math.abs(w.currentBalance))}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Upcoming Recurring Bills 1-Tap Reminder */}
       {data.dueBills && data.dueBills.length > 0 && (
         <section

@@ -24,17 +24,24 @@ model UserProfile {
   minSavingsRatePercent Float    @default(20)
   activeMethodId        String?
   geminiApiKey          String?
+  telegramBotToken      String?
+  telegramChatId        String?
+  telegramDigestEnabled Boolean  @default(false)
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 }
 
 model AllocationMethod {
   id          String   @id @default(cuid())
-  code        String   @unique // "50_30_20", "6_JARS", "PAY_YOURSELF_FIRST", "80_20", "CUSTOM"
+  userId      String   @default("default-user")
+  code        String   // "50_30_20", "6_JARS", "PAY_YOURSELF_FIRST", "80_20", "CUSTOM"
   name        String
   description String
   isSystem    Boolean  @default(true)
   buckets     Bucket[]
+
+  @@unique([userId, code])
+  @@index([userId])
 }
 
 model Bucket {
@@ -60,6 +67,7 @@ model Bucket {
 
 model Category {
   id                  String        @id @default(cuid())
+  userId              String        @default("default-user")
   name                String
   type                String        // "INCOME" | "EXPENSE"
   icon                String
@@ -69,6 +77,37 @@ model Category {
   defaultBucketId     String?
   defaultBucket       Bucket?       @relation(fields: [defaultBucketId], references: [id], onDelete: SetNull)
   transactions        Transaction[]
+
+  @@index([userId])
+}
+
+model WalletAccount {
+  id             String   @id @default(cuid())
+  userId         String   @default("default-user")
+  name           String
+  paymentMethod  String   // "CASH" | "BANK_TRANSFER" | "E_WALLET" | "CREDIT_CARD"
+  initialBalance Float    @default(0)
+  color          String   @default("#0D9488")
+  icon           String   @default("Wallet")
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([userId, paymentMethod])
+  @@index([userId])
+}
+
+model CategoryRule {
+  id         String   @id @default(cuid())
+  userId     String   @default("default-user")
+  keyword    String
+  categoryId String?
+  bucketId   String?
+  hitCount   Int      @default(1)
+  updatedAt  DateTime @updatedAt
+
+  @@unique([userId, keyword])
+  @@index([userId])
 }
 
 model Transaction {
