@@ -146,12 +146,29 @@ function TransferForm({
         <input
           id="tf-amount"
           type="text"
+          enterKeyHint="next"
           placeholder="VD: 500k, 1tr"
           value={amountInput}
           onChange={(e) => setAmountInput(e.target.value)}
-          className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm font-semibold tabular-nums"
+          className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-base sm:text-sm font-semibold tabular-nums"
           required
         />
+        <div className="grid grid-cols-4 gap-2 mt-2">
+          {["200k", "500k", "1tr", "2tr"].map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => setAmountInput(preset)}
+              className={`min-h-[38px] text-xs px-2 py-1.5 rounded-xl border font-semibold active:scale-95 transition-all ${
+                amountInput === preset
+                  ? "border-teal-600 bg-teal-600/12 text-teal-700 dark:text-teal-300"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)]"
+              }`}
+            >
+              {preset}
+            </button>
+          ))}
+        </div>
         {parsedAmount > 0 && (
           <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-1 font-medium">
             Số tiền chuyển: {formatVND(parsedAmount)}
@@ -189,7 +206,7 @@ function TransferForm({
         <button
           type="submit"
           disabled={submitting}
-          className="min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold active:scale-[0.98] transition-all duration-150 disabled:opacity-60"
+          className="min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-500 hover:to-sky-500 text-white shadow-sm text-sm font-semibold active:scale-[0.98] transition-all duration-150 disabled:opacity-60"
         >
           <ArrowRightLeft className="h-4 w-4" aria-hidden="true" />
           {submitting ? "Đang chuyển..." : "Chuyển ngay"}

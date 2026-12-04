@@ -357,7 +357,7 @@ export default function PlanningPage() {
           type="button"
           onClick={() => setMobileFormOpen((v) => !v)}
           aria-expanded={mobileFormOpen}
-          className="lg:hidden w-full min-h-[46px] inline-flex items-center justify-between px-4 py-2.5 rounded-2xl border border-blue-500/30 bg-blue-600/8 text-blue-700 dark:text-blue-300 text-sm font-semibold active:scale-[0.99] transition-all"
+          className="lg:hidden w-full min-h-[46px] inline-flex items-center justify-between px-4 py-2.5 rounded-2xl border border-teal-500/35 bg-teal-500/10 text-teal-700 dark:text-teal-300 text-sm font-semibold active:scale-[0.99] transition-all"
         >
           <span className="inline-flex items-center gap-2">
             <Plus className="h-4 w-4" aria-hidden="true" />
@@ -450,7 +450,7 @@ export default function PlanningPage() {
             </div>
             <button
               type="submit"
-              className="min-h-[46px] w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold active:scale-[0.98] transition-all"
+              className="min-h-[46px] w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-2xl bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-500 hover:to-sky-500 text-white shadow-sm text-sm font-semibold active:scale-[0.98] transition-all"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               Lưu khoản định kỳ
@@ -610,7 +610,7 @@ export default function PlanningPage() {
             </label>
             <button
               type="submit"
-              className="min-h-[46px] w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold active:scale-[0.98] transition-all"
+              className="min-h-[46px] w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-2xl bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-500 hover:to-sky-500 text-white shadow-sm text-sm font-semibold active:scale-[0.98] transition-all"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               Thêm mục tiêu
@@ -832,7 +832,7 @@ export default function PlanningPage() {
             </div>
             <button
               type="submit"
-              className="min-h-[46px] w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold active:scale-[0.98] transition-all"
+              className="min-h-[46px] w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-2xl bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-500 hover:to-sky-500 text-white shadow-sm text-sm font-semibold active:scale-[0.98] transition-all"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               Lưu bản ghi

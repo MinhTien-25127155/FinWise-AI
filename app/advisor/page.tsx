@@ -12,7 +12,29 @@ import {
   Trash2,
   ChevronDown,
   ChevronUp,
+  Mic,
+  MicOff,
 } from "lucide-react";
+
+interface SpeechRecEvent {
+  results: {
+    length: number;
+    [index: number]: { 0: { transcript: string } };
+  };
+}
+
+interface SpeechRecInstance {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  continuous: boolean;
+  onresult: ((event: SpeechRecEvent) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+}
 import { formatCompactVND, formatVND, getMonthKey } from "@/lib/format";
 import { HealthScoreRing } from "@/components/HealthScoreRing";
 import { MarkdownText } from "@/components/MarkdownText";
@@ -46,9 +68,22 @@ export default function AdvisorPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME_MSG]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [listening, setListening] = useState(false);
   const [mobileHealthOpen, setMobileHealthOpen] = useState(false);
   const msgSeqRef = useRef(0);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const recRef = useRef<SpeechRecInstance | null>(null);
+  const voiceBufRef = useRef("");
+
+  useEffect(() => {
+    return () => {
+      try {
+        recRef.current?.abort();
+      } catch {
+        // ignore cleanup error
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -128,6 +163,60 @@ export default function AdvisorPage() {
     if (res.ok) {
       setMessages([WELCOME_MSG]);
       pushToast({ tone: "info", title: "Đã xóa lịch sử trò chuyện AI" });
+    }
+  };
+
+  const toggleVoiceChat = () => {
+    if (listening) {
+      try {
+        recRef.current?.stop();
+      } catch {
+        setListening(false);
+      }
+      return;
+    }
+    const w = window as unknown as {
+      SpeechRecognition?: new () => SpeechRecInstance;
+      webkitSpeechRecognition?: new () => SpeechRecInstance;
+    };
+    const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      pushToast({
+        tone: "info",
+        title: "Trình duyệt chưa hỗ trợ giọng nói",
+        description: "Hãy dùng Chrome, Edge hoặc Safari mới nhất.",
+      });
+      return;
+    }
+
+    voiceBufRef.current = "";
+    const rec = new SpeechRec();
+    rec.lang = "vi-VN";
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    rec.continuous = false;
+
+    rec.onresult = (event) => {
+      let combined = "";
+      for (let i = 0; i < event.results.length; i++) {
+        combined += event.results[i][0]?.transcript ?? "";
+      }
+      const cleaned = combined.trim();
+      voiceBufRef.current = cleaned;
+      if (cleaned) setInput(cleaned);
+    };
+    rec.onerror = () => setListening(false);
+    rec.onend = () => {
+      setListening(false);
+      const finalQ = voiceBufRef.current.trim();
+      if (finalQ) void sendQuestion(finalQ);
+    };
+    recRef.current = rec;
+    try {
+      setListening(true);
+      rec.start();
+    } catch {
+      setListening(false);
     }
   };
 
@@ -428,6 +517,7 @@ export default function AdvisorPage() {
             <input
               id="ai-chat-input"
               type="text"
+              enterKeyHint="send"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -435,9 +525,31 @@ export default function AdvisorPage() {
                   e.preventDefault();
                 }
               }}
-              placeholder="Hỏi AI về tiết kiệm, phân bổ..."
-              className="flex-1 min-h-[46px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3.5 py-2 text-base sm:text-sm"
+              placeholder={
+                listening
+                  ? "Đang nghe câu hỏi tiếng Việt..."
+                  : "Hỏi AI về tiết kiệm, phân bổ..."
+              }
+              className="flex-1 min-w-0 min-h-[46px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3.5 py-2 text-base sm:text-sm"
             />
+            <button
+              type="button"
+              onClick={toggleVoiceChat}
+              disabled={sending}
+              aria-label={listening ? "Dừng ghi âm" : "Hỏi AI bằng giọng nói tiếng Việt"}
+              aria-pressed={listening}
+              className={`min-h-[46px] min-w-[46px] inline-flex items-center justify-center rounded-2xl border shrink-0 active:scale-95 transition-all ${
+                listening
+                  ? "border-rose-500 bg-rose-600 text-white animate-pulse shadow-md shadow-rose-600/30"
+                  : "border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] text-teal-700 dark:text-teal-300"
+              }`}
+            >
+              {listening ? (
+                <MicOff className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Mic className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
             <button
               type="submit"
               disabled={sending || !input.trim()}

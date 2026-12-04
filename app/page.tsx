@@ -26,6 +26,7 @@ import {
   EyeOff,
   ArrowUpRight,
   ArrowDownLeft,
+  X,
 } from "lucide-react";
 import {
   formatCompactVND,
@@ -42,7 +43,7 @@ import { DashboardCharts } from "@/components/DashboardCharts";
 import { TransactionModal } from "@/components/TransactionModal";
 import { TransferModal } from "@/components/TransferModal";
 import { ReceiptModal } from "@/components/ReceiptModal";
-import type { DashboardResponse } from "@/types/finance";
+import type { DashboardResponse, TransactionDTO } from "@/types/finance";
 
 export default function DashboardPage() {
   const { pushToast } = useToast();
@@ -51,6 +52,7 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [hideBalances, setHideBalances] = useState(false);
   const [showAllAlerts, setShowAllAlerts] = useState(false);
+  const [fabOpen, setFabOpen] = useState(false);
 
   const shiftMonth = (delta: number) => {
     const [y, m] = monthKey.split("-").map(Number);
@@ -61,11 +63,58 @@ export default function DashboardPage() {
   const compactMonthLabel = `T${Number(monthNum)}/${monthYear}`;
 
   const [txModalOpen, setTxModalOpen] = useState(false);
+  const [editTx, setEditTx] = useState<TransactionDTO | null>(null);
   const [txDefaultType, setTxDefaultType] = useState<"INCOME" | "EXPENSE">(
     "EXPENSE"
   );
   const [transferOpen, setTransferOpen] = useState(false);
   const [receiptOpen, setReceiptOpen] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      try {
+        const saved = localStorage.getItem("finwise_hide_balances");
+        if (saved === "1") setHideBalances(true);
+      } catch {
+        // ignore storage errors
+      }
+
+      // Handle PWA home-screen quick shortcuts (?action=expense|income|receipt)
+      const params = new URLSearchParams(window.location.search);
+      const action = params.get("action");
+      if (action === "expense") {
+        setEditTx(null);
+        setTxDefaultType("EXPENSE");
+        setTxModalOpen(true);
+      } else if (action === "income") {
+        setEditTx(null);
+        setTxDefaultType("INCOME");
+        setTxModalOpen(true);
+      } else if (action === "receipt") {
+        setReceiptOpen(true);
+      }
+      if (action) {
+        window.history.replaceState({}, "", "/");
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const toggleHideBalances = () => {
+    setHideBalances((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("finwise_hide_balances", next ? "1" : "0");
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const fetchDashboard = useCallback(async () => {
     try {
@@ -218,7 +267,7 @@ export default function DashboardPage() {
 
               <button
                 type="button"
-                onClick={() => setHideBalances((v) => !v)}
+                onClick={toggleHideBalances}
                 aria-label={hideBalances ? "Hiện số dư" : "Ẩn số dư"}
                 aria-pressed={hideBalances}
                 className="h-9 w-9 inline-flex items-center justify-center rounded-full bg-white/85 dark:bg-white/[0.07] border border-slate-900/10 dark:border-white/12 text-[var(--text-secondary)] hover:text-[var(--text-primary)] shadow-xs active:scale-95 transition-all"
@@ -273,6 +322,7 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={() => {
+                  setEditTx(null);
                   setTxDefaultType("EXPENSE");
                   setTxModalOpen(true);
                 }}
@@ -285,6 +335,7 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={() => {
+                  setEditTx(null);
                   setTxDefaultType("INCOME");
                   setTxModalOpen(true);
                 }}
@@ -499,9 +550,10 @@ export default function DashboardPage() {
             {data.wallets.map((w) => {
               const netMonth = w.monthIncome - w.monthExpense;
               return (
-                <div
+                <Link
                   key={w.id}
-                  className="min-w-[66vw] sm:min-w-0 snap-start surface-card rounded-2xl p-3.5 flex flex-col justify-between gap-2"
+                  href={`/transactions?paymentMethod=${encodeURIComponent(w.paymentMethod)}`}
+                  className="min-w-[66vw] sm:min-w-0 snap-start surface-card surface-card-interactive rounded-2xl p-3.5 flex flex-col justify-between gap-2 active:scale-[0.98] transition-transform"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -536,7 +588,7 @@ export default function DashboardPage() {
                     {w.currentBalance < 0 && !hideBalances ? "-" : ""}
                     {money(Math.abs(w.currentBalance))}
                   </p>
-                </div>
+                </Link>
               );
             })}
           </div>
@@ -765,9 +817,10 @@ export default function DashboardPage() {
                   : bucket.color;
 
             return (
-              <div
+              <Link
                 key={bucket.id}
-                className={`min-w-[82vw] sm:min-w-[300px] md:min-w-0 snap-start surface-card surface-card-interactive rounded-3xl p-4 sm:p-5 space-y-3.5 ${
+                href={`/transactions?bucketId=${encodeURIComponent(bucket.id)}`}
+                className={`min-w-[82vw] sm:min-w-[300px] md:min-w-0 snap-start surface-card surface-card-interactive rounded-3xl p-4 sm:p-5 space-y-3.5 block active:scale-[0.99] transition-transform ${
                   isOver
                     ? "border-rose-500/45"
                     : isWarn
@@ -852,7 +905,7 @@ export default function DashboardPage() {
                     {money(Math.abs(remaining))}
                   </span>
                 </div>
-              </div>
+              </Link>
             );
           })}
         </div>
@@ -891,48 +944,59 @@ export default function DashboardPage() {
             </p>
           ) : (
             <ul className="divide-y divide-[var(--border-subtle)]">
-              {data.recentTransactions.map((tx) => (
-                <li
-                  key={tx.id}
-                  className="py-3 flex items-center justify-between gap-3 rounded-xl px-1.5 -mx-1.5 hover:bg-[var(--bg-subtle)]/45 transition-colors"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <IconBadge
-                      name={tx.category?.icon ?? "Wallet"}
-                      color={
-                        tx.type === "INCOME"
-                          ? "#059669"
-                          : tx.category?.color ?? "#64748B"
-                      }
-                      size={16}
-                      className="h-10 w-10 rounded-2xl"
-                    />
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold truncate">
-                        {tx.description}
-                      </p>
-                      <p className="text-[11px] sm:text-xs text-[var(--text-muted)] truncate">
-                        {new Date(tx.date).toLocaleDateString("vi-VN")} ·{" "}
-                        {tx.category?.name ??
-                          (tx.type === "TRANSFER" ? "Chuyển quỹ" : "Khác")}{" "}
-                        · {PAYMENT_METHOD_LABELS[tx.paymentMethod] ?? tx.paymentMethod}
-                      </p>
-                    </div>
-                  </div>
-                  <span
-                    className={`text-sm font-bold tabular-nums shrink-0 ${
-                      tx.type === "INCOME"
-                        ? "text-emerald-600 dark:text-emerald-400"
-                        : tx.type === "TRANSFER"
-                          ? "text-sky-600 dark:text-sky-400"
-                          : "text-rose-600 dark:text-rose-400"
-                    }`}
-                  >
-                    {!hideBalances && (tx.type === "INCOME" ? "+" : tx.type === "EXPENSE" ? "-" : "")}
-                    {money(tx.amount)}
-                  </span>
-                </li>
-              ))}
+              {data.recentTransactions.map((tx) => {
+                const canEdit = tx.type !== "TRANSFER";
+                return (
+                  <li key={tx.id}>
+                    <button
+                      type="button"
+                      disabled={!canEdit}
+                      onClick={() => {
+                        if (!canEdit) return;
+                        setEditTx(tx);
+                        setTxModalOpen(true);
+                      }}
+                      className="w-full text-left py-3 flex items-center justify-between gap-3 rounded-xl px-1.5 -mx-1.5 hover:bg-[var(--bg-subtle)]/50 active:scale-[0.99] transition-all disabled:cursor-default"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <IconBadge
+                          name={tx.category?.icon ?? "Wallet"}
+                          color={
+                            tx.type === "INCOME"
+                              ? "#059669"
+                              : tx.category?.color ?? "#64748B"
+                          }
+                          size={16}
+                          className="h-10 w-10 rounded-2xl"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold truncate">
+                            {tx.description}
+                          </p>
+                          <p className="text-[11px] sm:text-xs text-[var(--text-muted)] truncate">
+                            {new Date(tx.date).toLocaleDateString("vi-VN")} ·{" "}
+                            {tx.category?.name ??
+                              (tx.type === "TRANSFER" ? "Chuyển quỹ" : "Khác")}{" "}
+                            · {PAYMENT_METHOD_LABELS[tx.paymentMethod] ?? tx.paymentMethod}
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        className={`text-sm font-bold tabular-nums shrink-0 ${
+                          tx.type === "INCOME"
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : tx.type === "TRANSFER"
+                              ? "text-sky-600 dark:text-sky-400"
+                              : "text-rose-600 dark:text-rose-400"
+                        }`}
+                      >
+                        {!hideBalances && (tx.type === "INCOME" ? "+" : tx.type === "EXPENSE" ? "-" : "")}
+                        {money(tx.amount)}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
@@ -999,27 +1063,89 @@ export default function DashboardPage() {
         </section>
       </div>
 
-      {/* Mobile Floating Quick-Add FAB */}
-      <button
-        type="button"
-        onClick={() => {
-          setTxDefaultType("EXPENSE");
-          setTxModalOpen(true);
-        }}
-        aria-label="Ghi nhanh giao dịch mới"
+      {/* Mobile Floating Speed-Dial Quick-Add Menu */}
+      {fabOpen && (
+        <div
+          aria-hidden="true"
+          onClick={() => setFabOpen(false)}
+          className="md:hidden fixed inset-0 z-20 bg-slate-950/35 backdrop-blur-[2px]"
+        />
+      )}
+      <div
         style={{ bottom: "calc(5.25rem + env(safe-area-inset-bottom, 0px))" }}
-        className="md:hidden fixed right-4 z-20 h-14 w-14 rounded-2xl bg-gradient-to-r from-teal-600 to-sky-600 text-white shadow-lg shadow-teal-600/35 flex items-center justify-center active:scale-95 transition-transform"
+        className="md:hidden fixed right-4 z-30 flex flex-col items-end gap-2.5"
       >
-        <Plus className="h-6 w-6 stroke-[2.5]" aria-hidden="true" />
-      </button>
+        {fabOpen && (
+          <div className="flex flex-col items-end gap-2 mb-1">
+            <button
+              type="button"
+              onClick={() => {
+                setFabOpen(false);
+                setReceiptOpen(true);
+              }}
+              className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-[var(--bg-surface-solid)] border border-[var(--border-strong)] shadow-lg text-xs font-bold text-[var(--text-primary)] active:scale-95 transition-transform"
+            >
+              <Camera className="h-4 w-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+              <span>Quét hóa đơn</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFabOpen(false);
+                setEditTx(null);
+                setTxDefaultType("INCOME");
+                setTxModalOpen(true);
+              }}
+              className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-lg text-xs font-bold active:scale-95 transition-transform"
+            >
+              <ArrowDownLeft className="h-4 w-4" aria-hidden="true" />
+              <span>Ghi thu nhập</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFabOpen(false);
+                setEditTx(null);
+                setTxDefaultType("EXPENSE");
+                setTxModalOpen(true);
+              }}
+              className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-gradient-to-r from-teal-600 to-sky-600 text-white shadow-lg text-xs font-bold active:scale-95 transition-transform"
+            >
+              <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+              <span>Ghi chi tiêu</span>
+            </button>
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setFabOpen((v) => !v)}
+          aria-expanded={fabOpen}
+          aria-label={fabOpen ? "Đóng menu ghi nhanh" : "Mở menu ghi nhanh giao dịch"}
+          className={`h-14 w-14 rounded-2xl text-white shadow-lg flex items-center justify-center active:scale-95 transition-all ${
+            fabOpen
+              ? "bg-slate-800 dark:bg-slate-700 shadow-slate-900/35"
+              : "bg-gradient-to-r from-teal-600 to-sky-600 shadow-teal-600/35"
+          }`}
+        >
+          {fabOpen ? (
+            <X className="h-6 w-6 stroke-[2.5]" aria-hidden="true" />
+          ) : (
+            <Plus className="h-6 w-6 stroke-[2.5]" aria-hidden="true" />
+          )}
+        </button>
+      </div>
 
       {/* Modals */}
       <TransactionModal
         open={txModalOpen}
-        onClose={() => setTxModalOpen(false)}
+        onClose={() => {
+          setTxModalOpen(false);
+          setEditTx(null);
+        }}
         onSaved={handleTransactionSaved}
         categories={data.categories}
         activeMethod={activeMethod}
+        editTx={editTx}
         defaultType={txDefaultType}
       />
 

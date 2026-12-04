@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useId, useRef } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { X } from "lucide-react";
 
 interface ModalDialogProps {
@@ -22,6 +22,32 @@ export function ModalDialog({
 }: ModalDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const touchStartYRef = useRef<number | null>(null);
+  const [dragY, setDragY] = useState(0);
+  const [draggingSheet, setDraggingSheet] = useState(false);
+
+  const handleSheetTouchStart = (e: React.TouchEvent) => {
+    touchStartYRef.current = e.touches[0].clientY;
+    setDraggingSheet(true);
+  };
+
+  const handleSheetTouchMove = (e: React.TouchEvent) => {
+    if (touchStartYRef.current === null) return;
+    const dy = e.touches[0].clientY - touchStartYRef.current;
+    if (dy > 0) {
+      setDragY(Math.min(dy, 260));
+    }
+  };
+
+  const handleSheetTouchEnd = () => {
+    const shouldClose = dragY >= 90;
+    touchStartYRef.current = null;
+    setDraggingSheet(false);
+    setDragY(0);
+    if (shouldClose) {
+      dialogRef.current?.close();
+    }
+  };
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -82,33 +108,44 @@ export function ModalDialog({
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      style={{ maxWidth: `min(94vw, ${maxWidth})` }}
+      style={{
+        maxWidth: `min(94vw, ${maxWidth})`,
+        transform: dragY > 0 ? `translateY(${dragY}px)` : undefined,
+        transition: draggingSheet ? "none" : undefined,
+      }}
       {...({ closedby: "any" } as Record<string, string>)}
     >
-      {/* Mobile Bottom-Sheet Drag Indicator */}
-      <div className="sm:hidden flex justify-center pt-2.5 pb-1" aria-hidden="true">
-        <span className="h-1.5 w-11 rounded-full bg-[var(--border-strong)]" />
-      </div>
-
-      <div className="shrink-0 flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] px-4 sm:px-5 py-3.5 sm:py-4">
-        <div className="min-w-0">
-          <h1 id={titleId} className="text-base sm:text-lg font-bold tracking-tight leading-snug">
-            {title}
-          </h1>
-          {subtitle && (
-            <p className="text-xs text-[var(--text-muted)] mt-0.5 leading-relaxed">
-              {subtitle}
-            </p>
-          )}
+      {/* Mobile Bottom-Sheet Swipe-Down Handle & Header */}
+      <div
+        onTouchStart={handleSheetTouchStart}
+        onTouchMove={handleSheetTouchMove}
+        onTouchEnd={handleSheetTouchEnd}
+        className="shrink-0 bg-[var(--bg-surface-solid)] border-b border-[var(--border-subtle)] select-none"
+      >
+        <div className="sm:hidden flex justify-center pt-2.5 pb-1" aria-hidden="true">
+          <span className="h-1.5 w-11 rounded-full bg-[var(--border-strong)]" />
         </div>
-        <button
-          type="button"
-          onClick={() => dialogRef.current?.close()}
-          aria-label="Đóng"
-          className="h-10 w-10 sm:h-9 sm:w-9 shrink-0 inline-flex items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] active:scale-95 transition-all"
-        >
-          <X className="h-5 w-5" aria-hidden="true" />
-        </button>
+
+        <div className="flex items-start justify-between gap-3 px-4 sm:px-5 py-3 sm:py-4">
+          <div className="min-w-0">
+            <h1 id={titleId} className="text-base sm:text-lg font-bold tracking-tight leading-snug">
+              {title}
+            </h1>
+            {subtitle && (
+              <p className="text-xs text-[var(--text-muted)] mt-0.5 leading-relaxed">
+                {subtitle}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => dialogRef.current?.close()}
+            aria-label="Đóng"
+            className="h-10 w-10 sm:h-9 sm:w-9 shrink-0 inline-flex items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] active:scale-95 transition-all"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
       </div>
       <div className="flex-1 min-h-0 p-4 sm:p-5 overflow-y-auto overscroll-contain">
         {children}

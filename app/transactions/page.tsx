@@ -247,6 +247,24 @@ export default function TransactionsPage() {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
 
+  // Sync deep-link filters from Dashboard wallet/bucket taps (?bucketId=...&paymentMethod=...)
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      const params = new URLSearchParams(window.location.search);
+      const bId = params.get("bucketId");
+      const pm = params.get("paymentMethod");
+      const t = params.get("type");
+      if (bId) setBucketId(bId);
+      if (pm) setPaymentMethod(pm);
+      if (t) setTypeFilter(t);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     async function loadMeta() {
@@ -476,14 +494,14 @@ export default function TransactionsPage() {
             aria-expanded={mobileFiltersOpen}
             className={`md:hidden shrink-0 h-11 inline-flex items-center gap-1.5 px-3 rounded-xl border text-xs font-semibold transition-all active:scale-95 ${
               mobileFiltersOpen || activeAdvancedFilterCount > 0
-                ? "border-blue-600 bg-blue-600/10 text-blue-700 dark:text-blue-300"
+                ? "border-teal-600 bg-teal-600/10 text-teal-700 dark:text-teal-300"
                 : "border-[var(--border-strong)] bg-[var(--bg-surface-solid)] text-[var(--text-secondary)]"
             }`}
           >
             <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
             <span>Lọc</span>
             {activeAdvancedFilterCount > 0 && (
-              <span className="h-5 min-w-[20px] px-1 rounded-full bg-blue-600 text-white text-[10px] font-bold inline-flex items-center justify-center tabular-nums">
+              <span className="h-5 min-w-[20px] px-1 rounded-full bg-teal-600 text-white text-[10px] font-bold inline-flex items-center justify-center tabular-nums">
                 {activeAdvancedFilterCount}
               </span>
             )}
@@ -536,6 +554,22 @@ export default function TransactionsPage() {
               </button>
             );
           })}
+          {(activeAdvancedFilterCount > 0 || typeFilter !== "ALL" || search.trim()) && (
+            <button
+              type="button"
+              onClick={() => {
+                setRange("month");
+                setTypeFilter("ALL");
+                setCategoryId("ALL");
+                setBucketId("ALL");
+                setPaymentMethod("ALL");
+                setSearch("");
+              }}
+              className="shrink-0 min-h-[34px] px-3 py-1 rounded-full text-[11px] font-semibold bg-rose-500/10 text-rose-700 dark:text-rose-300 active:scale-95 transition-all"
+            >
+              Xóa lọc
+            </button>
+          )}
           {range === "month" && (
             <input
               type="month"

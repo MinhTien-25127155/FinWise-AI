@@ -193,31 +193,56 @@ export function ReceiptModal({
       subtitle="Hỗ trợ đọc trực tiếp hóa đơn Tiếng Việt bằng Gemini Vision hoặc Tesseract OCR cục bộ"
     >
       <div className="space-y-4">
-        <label
-          htmlFor="receipt-upload"
-          className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)]/50 p-6 text-center cursor-pointer hover:border-blue-600 transition-colors"
-        >
-          {scanning ? (
-            <Loader2 className="h-8 w-8 animate-spin text-blue-600" aria-hidden="true" />
-          ) : (
-            <Upload className="h-8 w-8 text-emerald-500" aria-hidden="true" />
-          )}
-          <span className="text-sm font-semibold">
-            {scanning
-              ? "Đang nhận diện chữ & tổng tiền trên hóa đơn..."
-              : "Chọn ảnh hóa đơn (.jpg, .png, .webp)"}
-          </span>
-          <span className="text-xs text-[var(--text-muted)]">
-            Tự động đọc dòng Tổng cộng, ngày hóa đơn &amp; phân loại danh mục
-          </span>
-          <input
-            id="receipt-upload"
-            type="file"
-            accept="image/*"
-            onChange={handleFileChange}
-            className="sr-only"
-          />
-        </label>
+        <div className="rounded-2xl border-2 border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)]/50 p-4 sm:p-5 text-center space-y-3">
+          <div className="flex flex-col items-center gap-1.5">
+            {scanning ? (
+              <Loader2 className="h-8 w-8 animate-spin text-teal-600" aria-hidden="true" />
+            ) : (
+              <Camera className="h-8 w-8 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+            )}
+            <span className="text-sm font-semibold">
+              {scanning
+                ? "Đang nén & nhận diện chữ trên hóa đơn..."
+                : "Chụp trực tiếp hoặc chọn ảnh hóa đơn"}
+            </span>
+            <span className="text-xs text-[var(--text-muted)]">
+              Tự tối ưu dung lượng ảnh, đọc dòng Tổng cộng &amp; phân loại danh mục
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <label
+              htmlFor="receipt-camera"
+              className="min-h-[46px] inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-500 hover:to-sky-500 text-white shadow-sm text-xs sm:text-sm font-semibold cursor-pointer active:scale-95 transition-all"
+            >
+              <Camera className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Chụp ảnh</span>
+              <input
+                id="receipt-camera"
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={handleFileChange}
+                className="sr-only"
+              />
+            </label>
+
+            <label
+              htmlFor="receipt-upload"
+              className="min-h-[46px] inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs sm:text-sm font-semibold cursor-pointer active:scale-95 transition-all"
+            >
+              <Upload className="h-4 w-4 text-teal-600 dark:text-teal-400 shrink-0" aria-hidden="true" />
+              <span>Thư viện ảnh</span>
+              <input
+                id="receipt-upload"
+                type="file"
+                accept="image/*"
+                onChange={handleFileChange}
+                className="sr-only"
+              />
+            </label>
+          </div>
+        </div>
 
         {previewUrl && (
           <div className="flex items-start gap-3 rounded-xl border border-[var(--border-subtle)] p-3 bg-[var(--bg-canvas)]">

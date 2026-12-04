@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { ModalDialog } from "./ModalDialog";
+import { IconBadge } from "./IconBadge";
 import { formatCompactVND, formatVND, parseVietnameseAmount } from "@/lib/format";
 import { calculateAllocation } from "@/lib/allocation-engine";
 import type {
@@ -10,7 +11,28 @@ import type {
   CategoryDTO,
   TransactionDTO,
 } from "@/types/finance";
-import { Sparkles, Check, AlertCircle } from "lucide-react";
+import {
+  Sparkles,
+  Check,
+  AlertCircle,
+  Landmark,
+  Banknote,
+  Smartphone,
+  CreditCard,
+} from "lucide-react";
+
+const PAYMENT_OPTIONS = [
+  { value: "BANK_TRANSFER", label: "Chuyển khoản", short: "Ngân hàng", Icon: Landmark },
+  { value: "CASH", label: "Tiền mặt", short: "Tiền mặt", Icon: Banknote },
+  { value: "E_WALLET", label: "Ví điện tử", short: "Ví ĐT", Icon: Smartphone },
+  { value: "CREDIT_CARD", label: "Thẻ tín dụng", short: "Thẻ TD", Icon: CreditCard },
+] as const;
+
+function getOffsetDateString(daysOffset: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + daysOffset);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 
 interface TransactionModalProps {
   open: boolean;
@@ -63,8 +85,10 @@ function TransactionForm({
   const [date, setDate] = useState(() =>
     editTx
       ? new Date(editTx.date).toISOString().slice(0, 10)
-      : new Date().toISOString().slice(0, 10)
+      : getOffsetDateString(0)
   );
+  const todayStr = useMemo(() => getOffsetDateString(0), []);
+  const yesterdayStr = useMemo(() => getOffsetDateString(-1), []);
   const [note, setNote] = useState(editTx?.note ?? "");
   const [autoAllocate, setAutoAllocate] = useState(
     editTx ? editTx.isAllocated : true
@@ -248,12 +272,14 @@ function TransactionForm({
           id="tx-amount"
           name="amount"
           type="text"
+          enterKeyHint="next"
+          autoComplete="off"
           required
           autoFocus
           placeholder="VD: 50k, 1.5tr, 10000000"
           value={amountInput}
           onChange={(e) => setAmountInput(e.target.value)}
-          className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-base font-semibold tabular-nums focus:outline-2 focus:outline-indigo-500"
+          className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-base font-bold tabular-nums focus:outline-2 focus:outline-teal-600"
         />
         <div className="grid grid-cols-4 gap-2 mt-2">
           {(type === "INCOME"
@@ -285,6 +311,7 @@ function TransactionForm({
             id="tx-desc"
             name="description"
             type="text"
+            enterKeyHint="done"
             placeholder={
               type === "INCOME"
                 ? "VD: Lương tháng, Thưởng dự án..."
@@ -292,60 +319,116 @@ function TransactionForm({
             }
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm focus:outline-2 focus:outline-indigo-500"
+            className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm focus:outline-2 focus:outline-teal-600"
           />
         </div>
         <div>
-          <label htmlFor="tx-date" className="block text-sm font-medium mb-1">
-            Ngày giao dịch
-          </label>
+          <div className="flex items-center justify-between gap-1 mb-1">
+            <label htmlFor="tx-date" className="text-sm font-medium">
+              Ngày
+            </label>
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setDate(todayStr)}
+                className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold transition-colors ${
+                  date === todayStr
+                    ? "bg-teal-600 text-white"
+                    : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
+                }`}
+              >
+                Hôm nay
+              </button>
+              <button
+                type="button"
+                onClick={() => setDate(yesterdayStr)}
+                className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold transition-colors ${
+                  date === yesterdayStr
+                    ? "bg-teal-600 text-white"
+                    : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
+                }`}
+              >
+                Hôm qua
+              </button>
+            </div>
+          </div>
           <input
             id="tx-date"
             name="date"
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm focus:outline-2 focus:outline-indigo-500"
+            className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm focus:outline-2 focus:outline-teal-600"
           />
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label htmlFor="tx-cat" className="block text-sm font-medium mb-1">
-            Danh mục
-          </label>
-          <select
-            id="tx-cat"
-            name="categoryId"
-            value={categoryId}
-            onChange={(e) => handleCategoryChange(e.target.value)}
-            className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm focus:outline-2 focus:outline-indigo-500"
-          >
-            {filteredCategories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+      {/* 1-Tap Visual Category Strip */}
+      <div className="space-y-2">
+        <span className="block text-sm font-medium">Danh mục</span>
+        <div
+          role="radiogroup"
+          aria-label="Chọn danh mục giao dịch"
+          className="flex gap-2 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1 sm:flex-wrap sm:overflow-visible"
+        >
+          {filteredCategories.map((c) => {
+            const active = categoryId === c.id;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => handleCategoryChange(c.id)}
+                className={`shrink-0 min-h-[42px] inline-flex items-center gap-2 px-3 py-1.5 rounded-2xl border text-xs font-semibold active:scale-95 transition-all ${
+                  active
+                    ? "border-teal-600 bg-teal-500/12 text-teal-800 dark:text-teal-200 ring-1 ring-teal-500/40"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                }`}
+              >
+                <IconBadge
+                  name={c.icon}
+                  color={c.color}
+                  size={14}
+                  className="h-6 w-6 rounded-lg"
+                />
+                <span>{c.name}</span>
+              </button>
+            );
+          })}
         </div>
+      </div>
 
-        <div>
-          <label htmlFor="tx-pm" className="block text-sm font-medium mb-1">
-            Phương thức thanh toán
-          </label>
-          <select
-            id="tx-pm"
-            name="paymentMethod"
-            value={paymentMethod}
-            onChange={(e) => setPaymentMethod(e.target.value)}
-            className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm focus:outline-2 focus:outline-indigo-500"
-          >
-            <option value="BANK_TRANSFER">Chuyển khoản</option>
-            <option value="CASH">Tiền mặt</option>
-            <option value="E_WALLET">Ví điện tử (MoMo/ZaloPay)</option>
-            <option value="CREDIT_CARD">Thẻ tín dụng</option>
-          </select>
+      {/* 1-Tap 4-Pill Payment Method Selector */}
+      <div className="space-y-2">
+        <span className="block text-sm font-medium">Ví / Phương thức thanh toán</span>
+        <div
+          role="radiogroup"
+          aria-label="Chọn phương thức thanh toán"
+          className="grid grid-cols-4 gap-1.5 sm:gap-2"
+        >
+          {PAYMENT_OPTIONS.map(({ value, label, short, Icon }) => {
+            const active = paymentMethod === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                title={label}
+                onClick={() => setPaymentMethod(value)}
+                className={`min-h-[50px] sm:min-h-[44px] flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 px-1.5 py-2 rounded-xl border text-[11px] sm:text-xs font-semibold active:scale-95 transition-all ${
+                  active
+                    ? "border-teal-600 bg-teal-500/12 text-teal-800 dark:text-teal-200 ring-1 ring-teal-500/35"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="sm:hidden truncate max-w-full">{short}</span>
+                <span className="hidden sm:inline truncate">{label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -525,9 +608,13 @@ function TransactionForm({
               ? "Đang lưu..."
               : editTx
                 ? "Lưu thay đổi"
-                : type === "INCOME" && autoAllocate
-                  ? "Phân bổ ngay"
-                  : "Lưu giao dịch"}
+                : parsedAmount > 0
+                  ? type === "INCOME" && autoAllocate
+                    ? `Phân bổ ${formatCompactVND(parsedAmount)}`
+                    : `Lưu ${formatCompactVND(parsedAmount)}`
+                  : type === "INCOME" && autoAllocate
+                    ? "Phân bổ ngay"
+                    : "Lưu giao dịch"}
           </span>
         </button>
       </div>

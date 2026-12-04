@@ -10,6 +10,8 @@ import {
   Sparkles,
   Loader2,
   AlertCircle,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { useToast } from "@/components/ToastProvider";
 
@@ -20,6 +22,7 @@ export default function LoginPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("demo@finwise.vn");
   const [password, setPassword] = useState("123456");
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -114,9 +117,9 @@ export default function LoginPage() {
                 setMode("login");
                 setError(null);
               }}
-              className={`py-2 rounded-lg text-sm font-semibold transition-colors ${
+              className={`min-h-[44px] py-2 rounded-lg text-sm font-semibold transition-all ${
                 mode === "login"
-                  ? "bg-blue-600 text-white shadow-xs"
+                  ? "bg-gradient-to-r from-teal-600 to-sky-600 text-white shadow-sm"
                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
@@ -130,9 +133,9 @@ export default function LoginPage() {
                 setPassword("");
                 setError(null);
               }}
-              className={`py-2 rounded-lg text-sm font-semibold transition-colors ${
+              className={`min-h-[44px] py-2 rounded-lg text-sm font-semibold transition-all ${
                 mode === "register"
-                  ? "bg-blue-600 text-white shadow-xs"
+                  ? "bg-gradient-to-r from-teal-600 to-sky-600 text-white shadow-sm"
                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
@@ -169,11 +172,15 @@ export default function LoginPage() {
                 name="email"
                 type="email"
                 autoComplete="username"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                enterKeyHint="next"
                 required
                 placeholder="ban@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3.5 py-2.5 text-sm"
+                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3.5 py-2.5 text-base sm:text-sm"
               />
             </div>
 
@@ -181,18 +188,34 @@ export default function LoginPage() {
               <label htmlFor="auth-password" className="block text-xs font-semibold mb-1.5">
                 Mật khẩu
               </label>
-              <input
-                id="auth-password"
-                name="password"
-                type="password"
-                autoComplete={mode === "login" ? "current-password" : "new-password"}
-                required
-                minLength={6}
-                placeholder="Tối thiểu 6 ký tự"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3.5 py-2.5 text-sm"
-              />
+              <div className="relative">
+                <input
+                  id="auth-password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete={mode === "login" ? "current-password" : "new-password"}
+                  enterKeyHint="done"
+                  required
+                  minLength={6}
+                  placeholder="Tối thiểu 6 ký tự"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] pl-3.5 pr-12 py-2.5 text-base sm:text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-pressed={showPassword}
+                  aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 h-9 w-9 inline-flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
             </div>
 
             {error && (
