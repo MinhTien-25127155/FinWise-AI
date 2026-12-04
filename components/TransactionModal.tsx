@@ -585,7 +585,7 @@ function TransactionForm({
         </div>
       )}
 
-      <div className="sticky bottom-0 -mx-4 sm:-mx-5 -mb-4 sm:-mb-5 px-4 sm:px-5 py-3.5 bg-[var(--bg-surface-solid)] border-t border-[var(--border-subtle)] grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2.5 z-10">
+      <div className="sticky -bottom-4 sm:-bottom-5 -mx-4 sm:-mx-5 -mb-4 sm:-mb-5 px-4 sm:px-5 pt-3.5 pb-4 sm:pb-5 bg-[var(--bg-surface-solid)] border-t border-[var(--border-subtle)] grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2.5 z-10 shadow-[0_-8px_20px_-8px_rgba(12,23,32,0.12)]">
         <button
           type="button"
           onClick={onClose}

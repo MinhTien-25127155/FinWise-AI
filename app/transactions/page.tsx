@@ -105,13 +105,21 @@ function SwipeableTxCard({
     startYRef.current = null;
   };
 
+  const isRevealed = offsetX < -4;
+
   return (
     <div className="relative overflow-hidden rounded-2xl">
-      {/* Revealed quick action strip on swipe-left */}
-      <div className="absolute inset-y-0 right-0 w-[104px] flex items-stretch">
+      {/* Revealed quick action strip on swipe-left (hidden at rest so zero bleed-through) */}
+      <div
+        aria-hidden={!isRevealed}
+        className={`absolute inset-y-0 right-0 w-[104px] flex items-stretch transition-opacity duration-150 ${
+          isRevealed ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+        }`}
+      >
         {tx.type !== "TRANSFER" && (
           <button
             type="button"
+            tabIndex={isRevealed ? 0 : -1}
             onClick={() => {
               setOffsetX(0);
               onEdit();
@@ -125,6 +133,7 @@ function SwipeableTxCard({
         )}
         <button
           type="button"
+          tabIndex={isRevealed ? 0 : -1}
           onClick={() => {
             setOffsetX(0);
             onDelete();
@@ -137,16 +146,17 @@ function SwipeableTxCard({
         </button>
       </div>
 
-      {/* Foreground Card */}
+      {/* Foreground Card (opaque solid surface so action strip never shows behind) */}
       <div
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
         style={{
+          backgroundColor: "var(--bg-surface-solid)",
           transform: `translateX(${offsetX}px)`,
           transition: dragging ? "none" : "transform 180ms ease-out",
         }}
-        className="surface-card rounded-2xl p-3.5 space-y-2.5 relative bg-[var(--bg-surface-solid)]"
+        className="surface-card rounded-2xl p-3.5 space-y-2.5 relative"
       >
         <div className="flex items-start justify-between gap-2.5">
           <div className="flex items-start gap-2.5 min-w-0">

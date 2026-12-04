@@ -458,7 +458,9 @@ export default function SettingsPage() {
           </div>
           <input
             id="st-apikey"
+            name="geminiApiKey"
             type="password"
+            autoComplete="off"
             value={geminiApiKey}
             onChange={(e) => setGeminiApiKey(e.target.value)}
             placeholder={
@@ -670,7 +672,9 @@ export default function SettingsPage() {
             </label>
             <input
               id="tg-token"
+              name="telegramBotToken"
               type="password"
+              autoComplete="off"
               value={telegramBotToken}
               onChange={(e) => setTelegramBotToken(e.target.value)}
               placeholder={
