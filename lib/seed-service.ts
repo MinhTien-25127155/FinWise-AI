@@ -12,18 +12,17 @@ export async function ensureSystemMethodsAndCategories() {
   if (existingMethods === 0) {
     await createDefaultMethodsAndCategories();
   }
-  // Ensure demo account exists for 1-click Demo Login
-  const demoUser = await prisma.user.findUnique({ where: { email: DEMO_EMAIL } });
-  if (!demoUser) {
-    await prisma.user.create({
-      data: {
-        id: "default-user",
-        email: DEMO_EMAIL,
-        passwordHash: hashPassword(DEMO_PASSWORD),
-        name: "Minh Anh",
-      },
-    });
-  }
+  // Ensure demo account exists for 1-click Demo Login (idempotent on cold start)
+  await prisma.user.upsert({
+    where: { email: DEMO_EMAIL },
+    update: {},
+    create: {
+      id: "default-user",
+      email: DEMO_EMAIL,
+      passwordHash: hashPassword(DEMO_PASSWORD),
+      name: "Minh Anh",
+    },
+  });
 }
 
 async function createDefaultMethodsAndCategories() {

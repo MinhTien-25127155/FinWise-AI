@@ -187,6 +187,16 @@
 
 ---
 
+## Mobile-First PWA Standards (v2.15.0)
+
+- **Navigation:** Strictly 5 primary items in fixed bottom tab bar (`Tổng quan`, `Giao dịch`, `Phân bổ`, `Kế hoạch`, `Trợ lý`) with >= 48px touch height and `env(safe-area-inset-bottom)` clearance. Secondary utility (`Cài đặt`, Theme, Account) lives in the safe-area sticky top bar.
+- **Modals:** Native `<dialog closedby="any">` renders as a bottom sheet on `< 640px` (`max-height: 92dvh`, rounded top corners, drag indicator pill, `@starting-style` slide-up, safe-area bottom inset) and centered modal on desktop.
+- **Touch Ergonomics:** Coarse pointer (`@media (pointer: coarse)`) enforces >= 44px touch targets, >= 8px gap between adjacent actions, 16px input font size (preventing iOS Safari focus zoom), `touch-action: manipulation`, and tactile `:active` press states.
+- **Above-the-Fold Density:** 2x2 compact KPI Bento Grid on Dashboard mobile, horizontal snap-scroll carousels for Buckets & Allocation Methods, collapsible filter drawer on Transactions, collapsible Create-New forms on Planning, and Chat-First collapsible Health Strip on Advisor.
+- **Notifications:** Mobile toasts anchor below the top header so they never obscure the bottom tab bar or thumb-zone FAB.
+
+---
+
 ## Pre-Delivery Checklist
 
 Before delivering any UI code, verify:

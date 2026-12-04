@@ -86,21 +86,27 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-10">
+    <div
+      className="min-h-[100dvh] flex items-center justify-center px-4 py-8"
+      style={{
+        paddingTop: "max(2rem, env(safe-area-inset-top, 0px))",
+        paddingBottom: "max(2rem, env(safe-area-inset-bottom, 0px))",
+      }}
+    >
       <div className="w-full max-w-md space-y-5">
         {/* Brand Header */}
-        <div className="text-center space-y-2">
-          <div className="mx-auto h-13 w-13 rounded-2xl bg-gradient-to-br from-blue-600 via-blue-500 to-emerald-500 flex items-center justify-center text-white shadow-md">
+        <div className="text-center space-y-2.5">
+          <div className="mx-auto h-14 w-14 rounded-2xl bg-gradient-to-br from-teal-500 via-teal-600 to-sky-600 flex items-center justify-center text-white shadow-xl shadow-teal-600/30">
             <WalletCards className="h-7 w-7" aria-hidden="true" />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight">FinWise AI</h1>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">FinWise AI</h1>
           <p className="text-sm text-[var(--text-muted)]">
             Sổ Thu Chi Thông Minh &amp; Phân Bổ Dòng Tiền Cá Nhân
           </p>
         </div>
 
         {/* Auth Glass Card */}
-        <div className="glass-panel rounded-[22px] p-6 space-y-5">
+        <div className="glass-panel rounded-[28px] p-6 sm:p-7 space-y-5">
           <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
             <button
               type="button"
@@ -202,7 +208,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition-colors disabled:opacity-60"
+              className="min-h-[48px] w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-500 hover:to-sky-500 text-white shadow-md shadow-teal-600/25 text-sm font-semibold active:scale-[0.98] transition-all disabled:opacity-60"
             >
               {submitting ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -233,7 +239,7 @@ export default function LoginPage() {
             type="button"
             disabled={submitting}
             onClick={handleDemoQuickLogin}
-            className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/18 text-emerald-700 dark:text-emerald-300 text-sm font-semibold transition-colors"
+            className="min-h-[48px] w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/18 text-emerald-700 dark:text-emerald-300 text-sm font-semibold active:scale-[0.98] transition-all"
           >
             <Sparkles className="h-4 w-4" aria-hidden="true" />
             <span>Vào nhanh Tài khoản Demo (Minh Anh)</span>

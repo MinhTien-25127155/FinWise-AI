@@ -10,8 +10,10 @@ import {
   ShieldAlert,
   Lightbulb,
   Trash2,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
-import { formatVND, getMonthKey } from "@/lib/format";
+import { formatCompactVND, formatVND, getMonthKey } from "@/lib/format";
 import { HealthScoreRing } from "@/components/HealthScoreRing";
 import { MarkdownText } from "@/components/MarkdownText";
 import { useToast } from "@/components/ToastProvider";
@@ -32,10 +34,10 @@ const WELCOME_MSG: ChatMessage = {
 };
 
 const QUICK_PROMPTS = [
-  "Phân tích giúp tôi tháng này đang lãng phí tiền ở đâu nhất?",
-  "Với thu nhập hiện tại, phương pháp chia tiền nào hợp với tôi nhất?",
-  "Tôi muốn mua món đồ 10 triệu, cần để dành bao lâu để không ảnh hưởng quỹ tiết kiệm?",
-  "Lập kế hoạch cắt giảm chi tiêu cho các ngày còn lại trong tháng.",
+  "Tháng này tôi đang lãng phí tiền ở đâu nhất?",
+  "Phương pháp chia tiền nào hợp với tôi nhất?",
+  "Mua món 10tr cần để dành bao lâu?",
+  "Kế hoạch cắt giảm chi tiêu cuối tháng",
 ];
 
 export default function AdvisorPage() {
@@ -44,6 +46,7 @@ export default function AdvisorPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME_MSG]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [mobileHealthOpen, setMobileHealthOpen] = useState(false);
   const msgSeqRef = useRef(0);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -129,8 +132,8 @@ export default function AdvisorPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div>
+    <div className="space-y-3.5 sm:space-y-6">
+      <div className="hidden md:block">
         <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight">
           Trợ Lý AI Cố Vấn Tài Chính (AI Coach)
         </h1>
@@ -139,9 +142,85 @@ export default function AdvisorPage() {
         </p>
       </div>
 
+      {/* Mobile Compact Collapsible Health Strip (so Chat sits immediately above the fold) */}
+      {dashboard && (
+        <div className="lg:hidden surface-card rounded-2xl overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setMobileHealthOpen((v) => !v)}
+            aria-expanded={mobileHealthOpen}
+            className="w-full min-h-[52px] px-4 py-2.5 flex items-center justify-between gap-2 text-left"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="h-9 w-9 rounded-xl bg-blue-600/12 text-blue-600 dark:text-blue-400 font-bold text-sm tabular-nums flex items-center justify-center shrink-0">
+                {Math.round(dashboard.healthScore.totalScore)}
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-bold truncate">
+                  Sức khỏe Tài chính: {dashboard.healthScore.grade}
+                </p>
+                <p className="text-[11px] text-[var(--text-muted)] truncate">
+                  Thu {formatCompactVND(dashboard.kpis.totalIncome)} · Chi{" "}
+                  {formatCompactVND(dashboard.kpis.totalExpense)} ·{" "}
+                  {dashboard.alerts.length} cảnh báo
+                </p>
+              </div>
+            </div>
+            <span className="h-8 w-8 rounded-lg bg-[var(--bg-subtle)] flex items-center justify-center text-[var(--text-secondary)] shrink-0">
+              {mobileHealthOpen ? (
+                <ChevronUp className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-4 w-4" aria-hidden="true" />
+              )}
+            </span>
+          </button>
+
+          {mobileHealthOpen && (
+            <div className="px-4 pb-4 pt-2 border-t border-[var(--border-subtle)] space-y-3.5">
+              <HealthScoreRing
+                score={dashboard.healthScore.totalScore}
+                grade={dashboard.healthScore.grade}
+                size={96}
+              />
+              <div className="grid grid-cols-2 gap-2.5">
+                {Object.values(dashboard.healthScore.pillars).map((p) => (
+                  <div key={p.label} className="space-y-1">
+                    <div className="flex justify-between text-[11px]">
+                      <span className="text-[var(--text-secondary)] truncate">
+                        {p.label}
+                      </span>
+                      <span className="font-bold tabular-nums shrink-0">
+                        {p.score}/{p.max}
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-blue-600"
+                        style={{ width: `${(p.score / p.max) * 100}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {dashboard.healthScore.optimizationSuggestion && (
+                <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 text-xs leading-relaxed flex items-start gap-2">
+                  <Lightbulb
+                    className="h-4 w-4 text-amber-500 shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <p className="text-[var(--text-secondary)]">
+                    {dashboard.healthScore.optimizationSuggestion}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Left: Financial Health Score & Real Context */}
-        <aside className="lg:col-span-4 space-y-4">
+        {/* Desktop Left Sidebar: Financial Health Score & Real Context */}
+        <aside className="hidden lg:block lg:col-span-4 space-y-4">
           {dashboard && (
             <>
               <div className="surface-card rounded-[20px] p-5 space-y-4">
@@ -237,22 +316,22 @@ export default function AdvisorPage() {
           )}
         </aside>
 
-        {/* Right: Chat Panel */}
+        {/* Chat Panel — Full-Height Mobile-First Conversational Experience */}
         <section
           aria-label="Khung chat cố vấn AI"
-          className="lg:col-span-8 surface-card rounded-[20px] flex flex-col min-h-[560px] max-h-[76vh] overflow-hidden"
+          className="lg:col-span-8 surface-card rounded-3xl flex flex-col h-[calc(100dvh-15.25rem)] min-h-[440px] lg:h-[74vh] lg:min-h-[560px] overflow-hidden"
         >
-          <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
-            <div className="flex items-center gap-3">
-              <div className="h-9 w-9 rounded-xl bg-blue-600/12 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+          <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-teal-500 to-sky-600 text-white shadow-sm shadow-teal-600/25 flex items-center justify-center shrink-0">
                 <Bot className="h-5 w-5" aria-hidden="true" />
               </div>
-              <div>
-                <p className="text-sm font-bold">FinWise AI Financial Coach</p>
-                <p className="text-[11px] text-[var(--text-muted)]">
+              <div className="min-w-0">
+                <p className="text-sm font-bold truncate">FinWise AI Coach</p>
+                <p className="text-[11px] text-[var(--text-muted)] truncate">
                   {dashboard?.profile.hasGeminiKey
-                    ? "Đã kết nối Google Gemini 2.5 Flash · Lưu lịch sử SQLite"
-                    : "Chế độ Cố vấn Định lượng Local · Lưu lịch sử SQLite"}
+                    ? "Gemini 2.5 Flash · Lưu SQLite"
+                    : "Cố vấn Định lượng Local · Lưu SQLite"}
                 </p>
               </div>
             </div>
@@ -260,16 +339,17 @@ export default function AdvisorPage() {
               <button
                 type="button"
                 onClick={handleClearHistory}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--border-subtle)] hover:bg-rose-500/10 hover:text-rose-600 text-xs font-semibold text-[var(--text-muted)] transition-colors"
+                aria-label="Xóa lịch sử trò chuyện"
+                className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--border-subtle)] hover:bg-rose-500/10 hover:text-rose-600 text-xs font-semibold text-[var(--text-muted)] shrink-0 transition-colors"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                Xóa lịch sử
+                <span className="hidden sm:inline">Xóa lịch sử</span>
               </button>
             )}
           </div>
 
           {/* Messages */}
-          <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          <div className="flex-1 overflow-y-auto overscroll-contain p-3.5 sm:p-5 space-y-3.5">
             {messages.map((m) => (
               <div
                 key={m.id}
@@ -278,9 +358,9 @@ export default function AdvisorPage() {
                 }`}
               >
                 <div
-                  className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                  className={`max-w-[90%] sm:max-w-[85%] rounded-2xl px-3.5 sm:px-4 py-2.5 sm:py-3 text-sm leading-relaxed ${
                     m.role === "user"
-                      ? "bg-blue-600 text-white rounded-br-sm shadow-xs"
+                      ? "bg-gradient-to-r from-teal-600 to-sky-600 text-white shadow-sm rounded-br-sm"
                       : "bg-[var(--bg-surface-solid)] text-[var(--text-primary)] border border-[var(--border-subtle)] rounded-bl-sm shadow-xs"
                   }`}
                 >
@@ -294,8 +374,8 @@ export default function AdvisorPage() {
                       <Cpu className="h-3 w-3" aria-hidden="true" />
                       <span>
                         {m.mode === "GEMINI"
-                          ? "Phân tích bởi Gemini 2.5 Flash"
-                          : "Phân tích bởi Công thức Định lượng FinWise"}
+                          ? "Gemini 2.5 Flash"
+                          : "Công thức Định lượng FinWise"}
                       </span>
                     </div>
                   )}
@@ -306,27 +386,27 @@ export default function AdvisorPage() {
               <div className="flex justify-start">
                 <div className="rounded-2xl bg-[var(--bg-surface-solid)] border border-[var(--border-subtle)] px-4 py-3 text-xs flex items-center gap-2 text-[var(--text-secondary)]">
                   <Loader2 className="h-4 w-4 animate-spin text-blue-600" aria-hidden="true" />
-                  <span>Đang phân tích dữ liệu tài chính của bạn...</span>
+                  <span>Đang phân tích dữ liệu tài chính...</span>
                 </div>
               </div>
             )}
             <div ref={bottomRef} />
           </div>
 
-          {/* Quick Prompts */}
-          <div className="px-5 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40">
-            <div className="flex items-center gap-1.5 mb-2 text-[11px] font-semibold text-[var(--text-muted)]">
-              <Sparkles className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-              <span>Câu hỏi gợi ý nhanh:</span>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
+          {/* Quick Prompts — Horizontal Scroll on Mobile so Input stays visible */}
+          <div className="px-3.5 sm:px-5 py-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 shrink-0">
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar sm:flex-wrap sm:overflow-visible">
+              <Sparkles
+                className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400 shrink-0"
+                aria-hidden="true"
+              />
               {QUICK_PROMPTS.map((q) => (
                 <button
                   key={q}
                   type="button"
                   disabled={sending}
                   onClick={() => sendQuestion(q)}
-                  className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] text-left transition-colors duration-200"
+                  className="shrink-0 sm:shrink min-h-[34px] text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] text-left active:scale-95 transition-all"
                 >
                   {q}
                 </button>
@@ -340,7 +420,7 @@ export default function AdvisorPage() {
               e.preventDefault();
               sendQuestion(input);
             }}
-            className="p-4 border-t border-[var(--border-subtle)] flex gap-2.5"
+            className="p-3 sm:p-4 border-t border-[var(--border-subtle)] flex items-center gap-2 shrink-0"
           >
             <label htmlFor="ai-chat-input" className="sr-only">
               Đặt câu hỏi tài chính
@@ -355,16 +435,17 @@ export default function AdvisorPage() {
                   e.preventDefault();
                 }
               }}
-              placeholder="Hỏi AI về cách tiết kiệm, phân bổ hoặc mua sắm..."
-              className="flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-4 py-2.5 text-sm"
+              placeholder="Hỏi AI về tiết kiệm, phân bổ..."
+              className="flex-1 min-h-[46px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3.5 py-2 text-base sm:text-sm"
             />
             <button
               type="submit"
               disabled={sending || !input.trim()}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition-colors duration-200 disabled:opacity-50"
+              aria-label="Gửi câu hỏi"
+              className="min-h-[46px] min-w-[46px] sm:px-5 inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-500 hover:to-sky-500 text-white shadow-md shadow-teal-600/25 text-sm font-semibold active:scale-95 transition-all duration-150 disabled:opacity-50 shrink-0"
             >
               <Send className="h-4 w-4" aria-hidden="true" />
-              <span>Gửi</span>
+              <span className="hidden sm:inline">Gửi</span>
             </button>
           </form>
         </section>

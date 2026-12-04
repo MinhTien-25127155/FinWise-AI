@@ -42,8 +42,10 @@ prisma/*.db-wal
 **/__pycache__/
 *.traineddata
 
-# vercel
+# vercel & local agent skills
 .vercel
+.agents/
+.agent/
 
 # typescript
 *.tsbuildinfo

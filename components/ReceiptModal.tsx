@@ -263,21 +263,21 @@ export function ReceiptModal({
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="grid grid-cols-2 sm:flex sm:justify-end gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-xl border border-[var(--border-strong)] text-sm font-medium"
+                className="min-h-[46px] px-4 py-2 rounded-xl border border-[var(--border-strong)] text-sm font-medium active:scale-[0.98] transition-all"
               >
                 Đóng
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold"
+                className="min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold active:scale-[0.98] transition-all"
               >
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                {saving ? "Đang lưu..." : "Xác nhận lưu chi tiêu"}
+                {saving ? "Đang lưu..." : "Lưu chi tiêu"}
               </button>
             </div>
           </form>
