@@ -8,11 +8,19 @@ import {
   ScanLine,
   Pencil,
   Trash2,
-  Filter,
+  SlidersHorizontal,
   FileSpreadsheet,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
-import { formatVND, getMonthKey, PAYMENT_METHOD_LABELS } from "@/lib/format";
+import {
+  formatCompactVND,
+  formatVND,
+  getMonthKey,
+  PAYMENT_METHOD_LABELS,
+} from "@/lib/format";
 import { useToast } from "@/components/ToastProvider";
+import { IconBadge } from "@/components/IconBadge";
 import { TransactionModal } from "@/components/TransactionModal";
 import { ReceiptModal } from "@/components/ReceiptModal";
 import { StatementImportModal } from "@/components/StatementImportModal";
@@ -21,6 +29,13 @@ import type {
   CategoryDTO,
   TransactionDTO,
 } from "@/types/finance";
+
+const TYPE_PILLS = [
+  { value: "ALL", label: "Tất cả" },
+  { value: "EXPENSE", label: "Chi tiêu" },
+  { value: "INCOME", label: "Thu nhập" },
+  { value: "TRANSFER", label: "Chuyển quỹ" },
+];
 
 export default function TransactionsPage() {
   const { pushToast } = useToast();
@@ -31,6 +46,7 @@ export default function TransactionsPage() {
   );
   const [loading, setLoading] = useState(true);
   const [reloadSeq, setReloadSeq] = useState(0);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   // Filters
   const [range, setRange] = useState("month");
@@ -156,6 +172,13 @@ export default function TransactionsPage() {
     }
   };
 
+  const activeAdvancedFilterCount = [
+    range !== "month",
+    categoryId !== "ALL",
+    bucketId !== "ALL",
+    paymentMethod !== "ALL",
+  ].filter(Boolean).length;
+
   const totalIncome = transactions
     .filter((t) => t.type === "INCOME")
     .reduce((s, t) => s + t.amount, 0);
@@ -164,10 +187,10 @@ export default function TransactionsPage() {
     .reduce((s, t) => s + t.amount, 0);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
+        <div className="hidden md:block">
           <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight">
             Sổ Giao Dịch Thông Minh
           </h1>
@@ -176,56 +199,52 @@ export default function TransactionsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setImportOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] text-xs sm:text-sm font-semibold transition-colors duration-200"
-          >
-            <FileSpreadsheet className="h-4 w-4 text-amber-500" aria-hidden="true" />
-            <span>Import Sao kê</span>
-          </button>
-
-          <a
-            href={`/api/export?month=${encodeURIComponent(range === "all" ? "all" : monthKey)}`}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] text-xs sm:text-sm font-semibold transition-colors duration-200"
-          >
-            <Download className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-            <span>Xuất CSV</span>
-          </a>
-
-          <button
-            type="button"
-            onClick={() => setScannerOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] text-xs sm:text-sm font-semibold transition-colors duration-200"
-          >
-            <ScanLine className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-            <span>Quét hóa đơn</span>
-          </button>
-
+        {/* Action tools: scrollable horizontal strip on mobile, flex-wrap on desktop */}
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-3.5 px-3.5 sm:mx-0 sm:px-0 sm:flex-wrap sm:overflow-visible">
           <button
             type="button"
             onClick={() => {
               setEditTx(null);
               setModalOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors duration-200"
+            className="shrink-0 min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-500 hover:to-sky-500 text-white shadow-md shadow-teal-600/25 text-xs sm:text-sm font-semibold active:scale-95 transition-all"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>Thêm giao dịch</span>
+            <span>Thêm</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setScannerOpen(true)}
+            className="shrink-0 min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] text-xs sm:text-sm font-semibold active:scale-95 transition-all"
+          >
+            <ScanLine className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+            <span>Quét HĐ</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setImportOpen(true)}
+            className="shrink-0 min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] text-xs sm:text-sm font-semibold active:scale-95 transition-all"
+          >
+            <FileSpreadsheet className="h-4 w-4 text-amber-500" aria-hidden="true" />
+            <span>Sao kê</span>
+          </button>
+
+          <a
+            href={`/api/export?month=${encodeURIComponent(range === "all" ? "all" : monthKey)}`}
+            className="shrink-0 min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] text-xs sm:text-sm font-semibold active:scale-95 transition-all"
+          >
+            <Download className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+            <span>Xuất CSV</span>
+          </a>
         </div>
       </div>
 
-      {/* Filters inside semantic <search> */}
-      <search className="surface-card rounded-[20px] p-5 space-y-3.5">
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-          <Filter className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Bộ lọc giao dịch</span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          <div className="relative lg:col-span-2">
+      {/* Filters inside semantic <search> — Compact Search + Pills + Collapsible Advanced Drawer on Mobile */}
+      <search className="surface-card rounded-3xl p-4 sm:p-5 flex flex-col gap-3">
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1 min-w-0">
             <Search
               className="h-4 w-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2"
               aria-hidden="true"
@@ -239,15 +258,77 @@ export default function TransactionsPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Tìm mô tả, cửa hàng, ghi chú..."
-              className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] pl-10 pr-3.5 py-2.5 text-sm"
+              className="w-full min-h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] pl-10 pr-3.5 py-2 text-base sm:text-sm"
             />
           </div>
 
+          <button
+            type="button"
+            onClick={() => setMobileFiltersOpen((v) => !v)}
+            aria-expanded={mobileFiltersOpen}
+            className={`md:hidden shrink-0 h-11 inline-flex items-center gap-1.5 px-3 rounded-xl border text-xs font-semibold transition-all active:scale-95 ${
+              mobileFiltersOpen || activeAdvancedFilterCount > 0
+                ? "border-blue-600 bg-blue-600/10 text-blue-700 dark:text-blue-300"
+                : "border-[var(--border-strong)] bg-[var(--bg-surface-solid)] text-[var(--text-secondary)]"
+            }`}
+          >
+            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+            <span>Lọc</span>
+            {activeAdvancedFilterCount > 0 && (
+              <span className="h-5 min-w-[20px] px-1 rounded-full bg-blue-600 text-white text-[10px] font-bold inline-flex items-center justify-center tabular-nums">
+                {activeAdvancedFilterCount}
+              </span>
+            )}
+            {mobileFiltersOpen ? (
+              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+
+        {/* Quick Type Pills */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          {TYPE_PILLS.map((pill) => {
+            const active = typeFilter === pill.value;
+            return (
+              <button
+                key={pill.value}
+                type="button"
+                onClick={() => setTypeFilter(pill.value)}
+                aria-pressed={active}
+                className={`shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all active:scale-95 ${
+                  active
+                    ? "bg-gradient-to-r from-teal-600 to-sky-600 text-white shadow-sm"
+                    : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                }`}
+              >
+                {pill.label}
+              </button>
+            );
+          })}
+          {range === "month" && (
+            <input
+              type="month"
+              aria-label="Chọn tháng lọc"
+              value={monthKey}
+              onChange={(e) => e.target.value && setMonthKey(e.target.value)}
+              className="md:hidden shrink-0 ml-auto min-h-[36px] rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-1 text-xs font-semibold"
+            />
+          )}
+        </div>
+
+        {/* Advanced filters: collapsible on mobile, always shown on desktop */}
+        <div
+          className={`${
+            mobileFiltersOpen ? "grid" : "hidden md:grid"
+          } grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1`}
+        >
           <select
             aria-label="Lọc theo khoảng thời gian"
             value={range}
             onChange={(e) => setRange(e.target.value)}
-            className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-2.5 text-sm font-medium"
+            className="min-h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-2 text-sm font-medium"
           >
             <option value="month">Theo tháng</option>
             <option value="today">Hôm nay</option>
@@ -256,42 +337,16 @@ export default function TransactionsPage() {
             <option value="custom">Tùy chọn ngày</option>
           </select>
 
-          <select
-            aria-label="Lọc theo loại giao dịch"
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-2.5 text-sm font-medium"
-          >
-            <option value="ALL">Tất cả loại</option>
-            <option value="INCOME">Thu nhập (INCOME)</option>
-            <option value="EXPENSE">Chi tiêu (EXPENSE)</option>
-            <option value="TRANSFER">Chuyển quỹ (TRANSFER)</option>
-          </select>
-
-          <select
-            aria-label="Lọc theo phương thức thanh toán"
-            value={paymentMethod}
-            onChange={(e) => setPaymentMethod(e.target.value)}
-            className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-2.5 text-sm font-medium"
-          >
-            <option value="ALL">Mọi phương thức</option>
-            <option value="BANK_TRANSFER">Chuyển khoản</option>
-            <option value="CASH">Tiền mặt</option>
-            <option value="E_WALLET">Ví điện tử</option>
-            <option value="CREDIT_CARD">Thẻ tín dụng</option>
-          </select>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {range === "month" && (
             <input
               type="month"
               aria-label="Chọn tháng lọc"
               value={monthKey}
               onChange={(e) => e.target.value && setMonthKey(e.target.value)}
-              className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-2.5 text-sm font-medium"
+              className="min-h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-2 text-sm font-medium"
             />
           )}
+
           {range === "custom" && (
             <div className="flex items-center gap-2 sm:col-span-2">
               <input
@@ -299,7 +354,7 @@ export default function TransactionsPage() {
                 aria-label="Từ ngày"
                 value={fromDate}
                 onChange={(e) => setFromDate(e.target.value)}
-                className="flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-2.5 text-sm"
+                className="flex-1 min-h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-2 text-sm"
               />
               <span className="text-xs text-[var(--text-muted)]">→</span>
               <input
@@ -307,7 +362,7 @@ export default function TransactionsPage() {
                 aria-label="Đến ngày"
                 value={toDate}
                 onChange={(e) => setToDate(e.target.value)}
-                className="flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-2.5 text-sm"
+                className="flex-1 min-h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-2 text-sm"
               />
             </div>
           )}
@@ -316,7 +371,7 @@ export default function TransactionsPage() {
             aria-label="Lọc theo danh mục"
             value={categoryId}
             onChange={(e) => setCategoryId(e.target.value)}
-            className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-2.5 text-sm font-medium"
+            className="min-h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-2 text-sm font-medium"
           >
             <option value="ALL">Tất cả danh mục</option>
             {categories.map((c) => (
@@ -330,7 +385,7 @@ export default function TransactionsPage() {
             aria-label="Lọc theo hũ tài chính"
             value={bucketId}
             onChange={(e) => setBucketId(e.target.value)}
-            className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-2.5 text-sm font-medium"
+            className="min-h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-2 text-sm font-medium"
           >
             <option value="ALL">Tất cả hũ tài chính</option>
             {(activeMethod?.buckets ?? []).map((b) => (
@@ -339,39 +394,54 @@ export default function TransactionsPage() {
               </option>
             ))}
           </select>
+
+          <select
+            aria-label="Lọc theo phương thức thanh toán"
+            value={paymentMethod}
+            onChange={(e) => setPaymentMethod(e.target.value)}
+            className="min-h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-2 text-sm font-medium"
+          >
+            <option value="ALL">Mọi phương thức</option>
+            <option value="BANK_TRANSFER">Chuyển khoản</option>
+            <option value="CASH">Tiền mặt</option>
+            <option value="E_WALLET">Ví điện tử</option>
+            <option value="CREDIT_CARD">Thẻ tín dụng</option>
+          </select>
         </div>
       </search>
 
-      {/* Summary strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="surface-card rounded-2xl px-4 py-3.5 flex items-center justify-between">
-          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-            Số giao dịch
+      {/* Summary strip — Compact 3-Column Row on Mobile */}
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
+        <div className="surface-card rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5">
+          <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Số GD
           </span>
-          <strong className="text-base font-bold tabular-nums">
+          <strong className="text-sm sm:text-base font-bold tabular-nums">
             {transactions.length}
           </strong>
         </div>
-        <div className="surface-card rounded-2xl px-4 py-3.5 flex items-center justify-between">
-          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-            Tổng Thu (bộ lọc)
+        <div className="surface-card rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5">
+          <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Tổng Thu
           </span>
-          <strong className="text-base font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
-            +{formatVND(totalIncome)}
+          <strong className="text-sm sm:text-base font-bold tabular-nums text-emerald-600 dark:text-emerald-400 truncate">
+            <span className="sm:hidden">+{formatCompactVND(totalIncome)}</span>
+            <span className="hidden sm:inline">+{formatVND(totalIncome)}</span>
           </strong>
         </div>
-        <div className="surface-card rounded-2xl px-4 py-3.5 flex items-center justify-between">
-          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-            Tổng Chi (bộ lọc)
+        <div className="surface-card rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5">
+          <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Tổng Chi
           </span>
-          <strong className="text-base font-bold tabular-nums text-rose-600 dark:text-rose-400">
-            -{formatVND(totalExpense)}
+          <strong className="text-sm sm:text-base font-bold tabular-nums text-rose-600 dark:text-rose-400 truncate">
+            <span className="sm:hidden">-{formatCompactVND(totalExpense)}</span>
+            <span className="hidden sm:inline">-{formatVND(totalExpense)}</span>
           </strong>
         </div>
       </div>
 
       {/* Mobile Card List (visible on < md for effortless 375px reading) */}
-      <div className="md:hidden space-y-3">
+      <div className="md:hidden space-y-2.5">
         {loading ? (
           <div className="surface-card rounded-2xl p-8 text-center text-sm text-[var(--text-muted)]">
             Đang tải danh sách giao dịch...
@@ -384,17 +454,31 @@ export default function TransactionsPage() {
           transactions.map((tx) => (
             <div
               key={tx.id}
-              className="surface-card rounded-2xl p-4 space-y-2.5"
+              className="surface-card rounded-2xl p-3.5 space-y-2.5"
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="font-semibold text-sm text-[var(--text-primary)] leading-snug">
-                    {tx.description}
-                  </p>
-                  <p className="text-xs text-[var(--text-muted)] mt-0.5">
-                    {new Date(tx.date).toLocaleDateString("vi-VN")} ·{" "}
-                    {PAYMENT_METHOD_LABELS[tx.paymentMethod] ?? tx.paymentMethod}
-                  </p>
+              <div className="flex items-start justify-between gap-2.5">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <IconBadge
+                    name={tx.category?.icon ?? "Wallet"}
+                    color={
+                      tx.type === "INCOME"
+                        ? "#10B981"
+                        : tx.type === "TRANSFER"
+                          ? "#2563EB"
+                          : tx.category?.color ?? "#64748B"
+                    }
+                    size={16}
+                    className="h-9 w-9 mt-0.5"
+                  />
+                  <div className="min-w-0">
+                    <p className="font-semibold text-sm text-[var(--text-primary)] leading-snug">
+                      {tx.description}
+                    </p>
+                    <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                      {new Date(tx.date).toLocaleDateString("vi-VN")} ·{" "}
+                      {PAYMENT_METHOD_LABELS[tx.paymentMethod] ?? tx.paymentMethod}
+                    </p>
+                  </div>
                 </div>
                 <span
                   className={`text-sm font-bold tabular-nums shrink-0 ${
@@ -426,7 +510,7 @@ export default function TransactionsPage() {
                     </span>
                   )}
                 </div>
-                <div className="inline-flex items-center gap-1 shrink-0">
+                <div className="inline-flex items-center gap-2 shrink-0">
                   {tx.type !== "TRANSFER" && (
                     <button
                       type="button"
@@ -435,7 +519,7 @@ export default function TransactionsPage() {
                         setModalOpen(true);
                       }}
                       aria-label={`Sửa ${tx.description}`}
-                      className="p-1.5 rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-blue-600"
+                      className="h-10 w-10 inline-flex items-center justify-center rounded-xl bg-[var(--bg-subtle)]/80 text-[var(--text-secondary)] hover:text-blue-600 active:scale-95 transition-all"
                     >
                       <Pencil className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -444,7 +528,7 @@ export default function TransactionsPage() {
                     type="button"
                     onClick={() => handleDelete(tx)}
                     aria-label={`Xóa ${tx.description}`}
-                    className="p-1.5 rounded-lg text-[var(--text-muted)] hover:bg-rose-500/12 hover:text-rose-600"
+                    className="h-10 w-10 inline-flex items-center justify-center rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 active:scale-95 transition-all"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -566,7 +650,7 @@ export default function TransactionsPage() {
                               setModalOpen(true);
                             }}
                             aria-label={`Sửa ${tx.description}`}
-                            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-blue-600 transition-colors"
+                            className="p-2 rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-blue-600 transition-colors"
                           >
                             <Pencil className="h-4 w-4" aria-hidden="true" />
                           </button>
@@ -575,7 +659,7 @@ export default function TransactionsPage() {
                           type="button"
                           onClick={() => handleDelete(tx)}
                           aria-label={`Xóa ${tx.description}`}
-                          className="p-1.5 rounded-lg text-[var(--text-muted)] hover:bg-rose-500/12 hover:text-rose-600 transition-colors"
+                          className="p-2 rounded-lg text-[var(--text-muted)] hover:bg-rose-500/12 hover:text-rose-600 transition-colors"
                         >
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </button>
@@ -588,6 +672,20 @@ export default function TransactionsPage() {
           </table>
         </div>
       </div>
+
+      {/* Mobile Floating Quick-Add FAB */}
+      <button
+        type="button"
+        onClick={() => {
+          setEditTx(null);
+          setModalOpen(true);
+        }}
+        aria-label="Thêm giao dịch mới"
+        style={{ bottom: "calc(5.25rem + env(safe-area-inset-bottom, 0px))" }}
+        className="md:hidden fixed right-4 z-20 h-14 w-14 rounded-2xl bg-gradient-to-r from-teal-600 to-sky-600 text-white shadow-lg shadow-teal-600/35 flex items-center justify-center active:scale-95 transition-transform"
+      >
+        <Plus className="h-6 w-6 stroke-[2.5]" aria-hidden="true" />
+      </button>
 
       <TransactionModal
         open={modalOpen}

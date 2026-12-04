@@ -5,7 +5,11 @@ export const SESSION_COOKIE_NAME = "finwise_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 14; // 14 days
 
 function getAuthSecret(): string {
-  return process.env.AUTH_SECRET?.trim() || "finwise-ai-local-session-secret-2026";
+  return (
+    process.env.AUTH_SECRET?.trim() ||
+    process.env.SESSION_SECRET?.trim() ||
+    "finwise-ai-local-session-secret-2026"
+  );
 }
 
 export function hashPassword(password: string): string {

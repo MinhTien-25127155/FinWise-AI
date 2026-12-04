@@ -197,7 +197,7 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-6 max-w-4xl">
-      <div>
+      <div className="hidden md:block">
         <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight">
           Cài Đặt Hệ Thống
         </h1>
@@ -226,12 +226,12 @@ export default function SettingsPage() {
         <h2 className="text-base font-bold tracking-tight">
           Giao diện (Light / Dark Mode)
         </h2>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
           {(
             [
-              { value: "system", label: "Theo hệ thống", Icon: Monitor },
-              { value: "light", label: "Sáng (Light)", Icon: Sun },
-              { value: "dark", label: "Tối (Dark)", Icon: Moon },
+              { value: "system", label: "Hệ thống", Icon: Monitor },
+              { value: "light", label: "Sáng", Icon: Sun },
+              { value: "dark", label: "Tối", Icon: Moon },
             ] as Array<{
               value: ThemeChoice;
               label: string;
@@ -242,7 +242,8 @@ export default function SettingsPage() {
               key={value}
               type="button"
               onClick={() => setTheme(value)}
-              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border text-sm font-semibold transition-colors duration-200 ${
+              aria-pressed={choice === value}
+              className={`min-h-[48px] flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2 py-2.5 px-2 sm:px-3 rounded-xl border text-xs sm:text-sm font-semibold active:scale-95 transition-all duration-150 ${
                 choice === value
                   ? "border-blue-600 bg-blue-600/10 text-blue-700 dark:text-blue-300"
                   : "border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)]"
@@ -350,7 +351,7 @@ export default function SettingsPage() {
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition-colors duration-200"
+            className="min-h-[46px] w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-500 hover:to-sky-500 text-white shadow-md shadow-teal-600/25 text-sm font-semibold active:scale-[0.98] transition-all duration-150"
           >
             <Save className="h-4 w-4" aria-hidden="true" />
             <span>{saving ? "Đang lưu..." : "Lưu cài đặt"}</span>
@@ -423,7 +424,7 @@ export default function SettingsPage() {
                 type="button"
                 onClick={() => handleDeleteCategory(c)}
                 aria-label={`Xóa danh mục ${c.name}`}
-                className="text-[var(--text-muted)] hover:text-rose-600 ml-0.5 transition-colors"
+                className="h-8 w-8 -mr-2 inline-flex items-center justify-center rounded-full text-[var(--text-muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -444,15 +445,15 @@ export default function SettingsPage() {
             </p>
           </div>
         </div>
-        <div className="flex flex-wrap gap-3">
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2.5 sm:gap-3">
           <a
             href="/api/backup"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition-colors duration-200"
+            className="min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-md shadow-emerald-600/25 text-sm font-semibold active:scale-[0.98] transition-all duration-150"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
             <span>Tải xuống bản sao lưu (.JSON)</span>
           </a>
-          <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] text-sm font-semibold cursor-pointer transition-colors duration-200">
+          <label className="min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] text-sm font-semibold cursor-pointer active:scale-[0.98] transition-all duration-150">
             <Upload className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
             <span>Khôi phục từ tệp .JSON</span>
             <input
@@ -488,11 +489,11 @@ export default function SettingsPage() {
         <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
           Khôi phục nhanh bộ dữ liệu mẫu Việt Nam (25tr thu nhập, 17 giao dịch chi tiêu, kích hoạt sẵn cảnh báo Xài quá độ &amp; Tiết kiệm chưa đủ) hoặc xóa sạch để bắt đầu ghi chép mới.
         </p>
-        <div className="flex flex-wrap gap-3 pt-1">
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2.5 sm:gap-3 pt-1">
           <button
             type="button"
             onClick={() => handleDataAction("seedDemo")}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition-colors duration-200"
+            className="min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-500 hover:to-sky-500 text-white shadow-md shadow-teal-600/25 text-sm font-semibold active:scale-[0.98] transition-all duration-150"
           >
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
             <span>Nạp dữ liệu mẫu (Demo Data)</span>
@@ -500,7 +501,7 @@ export default function SettingsPage() {
           <button
             type="button"
             onClick={() => handleDataAction("clearData")}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-sm font-semibold transition-colors duration-200"
+            className="min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-sm font-semibold active:scale-[0.98] transition-all duration-150"
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />
             <span>Xóa dữ liệu giao dịch</span>

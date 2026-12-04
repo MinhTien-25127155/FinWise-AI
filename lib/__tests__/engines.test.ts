@@ -207,6 +207,45 @@ Powered by POS365.VN
   assert.equal(parsed.paymentMethod, "CASH");
 });
 
+test("parseVietnameseReceiptText ignores invoice ID, loyalty total, and .com URL while extracting 1,447,000 VND", () => {
+  const noisyPosOcr = `
+facebook.comtamaucspady .
+BẾP 12/07/2025 16:54:45 TN: Cong Dome
+HOA BON BAN HÀNG
+230232362
+i Khách hàng: Công
+Điện thoại: 0339386156
+Địa chỉ: 102 Thái Thịnh - Đồng Đa - Hà Nội
+Doanh sd tích lũy: 2.035.000
+Đơn giá SL cụ Thành tiền
+Váy mát he - Trắng - M
+500.000 1 50.000 450.000
+Quần tay - Vàng - 8-
+500.000 1 30.000 517.000
+Áo sơ mi tay phồng - Trắng - L
+Tổng tiên hàng: TY
+Chibtkhdu, 1.500.000
+Tong orl : 8% - 100.000
+
+, 1.447.000 -.
+447.000 (+ TiAn xxx, Bs |
+  `;
+  const parsed = parseVietnameseReceiptText(
+    noisyPosOcr,
+    [
+      { id: "c-food", name: "Ăn uống", type: "EXPENSE", targetBucketType: "ESSENTIAL" },
+      { id: "c-shop", name: "Mua sắm & Hưởng thụ", type: "EXPENSE", targetBucketType: "DISCRETIONARY" },
+    ],
+    [
+      { id: "b-needs", name: "Nhu cầu thiết yếu", code: "NEEDS", percentage: 50, bucketType: "ESSENTIAL" },
+      { id: "b-wants", name: "Mong muốn & Hưởng thụ", code: "WANTS", percentage: 30, bucketType: "DISCRETIONARY" },
+    ]
+  );
+  assert.equal(parsed.amount, 1_447_000);
+  assert.equal(parsed.categoryId, "c-shop");
+  assert.equal(parsed.bucketId, "b-wants");
+});
+
 test("buildEndOfMonthForecast produces full month series and projection", () => {
   const result = buildEndOfMonthForecast({
     monthKey: "2026-12",

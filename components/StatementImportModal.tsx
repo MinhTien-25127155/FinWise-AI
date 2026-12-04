@@ -9,7 +9,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { ModalDialog } from "./ModalDialog";
-import { formatVND } from "@/lib/format";
+import { formatCompactVND, formatVND } from "@/lib/format";
 import { useToast } from "./ToastProvider";
 import type { ImportedRowDraft, StatementImportPreview } from "@/lib/statement-import";
 
@@ -140,21 +140,23 @@ export function StatementImportModal({
         {preview && (
           <div className="space-y-3.5">
             {/* Summary strip */}
-            <div className="grid grid-cols-3 gap-2.5 text-xs">
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
-                <span className="text-[var(--text-muted)] block">Giao dịch đọc được</span>
-                <strong className="text-base tabular-nums">{preview.rows.length}</strong>
+            <div className="grid grid-cols-3 gap-2 text-xs">
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2.5 sm:p-3">
+                <span className="text-[11px] sm:text-xs text-[var(--text-muted)] block">Số GD</span>
+                <strong className="text-sm sm:text-base tabular-nums">{preview.rows.length}</strong>
               </div>
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
-                <span className="text-[var(--text-muted)] block">Tổng Thu</span>
-                <strong className="text-base tabular-nums text-emerald-600 dark:text-emerald-400">
-                  +{formatVND(preview.totalIncome)}
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2.5 sm:p-3">
+                <span className="text-[11px] sm:text-xs text-[var(--text-muted)] block">Tổng Thu</span>
+                <strong className="text-sm sm:text-base tabular-nums text-emerald-600 dark:text-emerald-400">
+                  <span className="sm:hidden">+{formatCompactVND(preview.totalIncome)}</span>
+                  <span className="hidden sm:inline">+{formatVND(preview.totalIncome)}</span>
                 </strong>
               </div>
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
-                <span className="text-[var(--text-muted)] block">Tổng Chi</span>
-                <strong className="text-base tabular-nums text-rose-600 dark:text-rose-400">
-                  -{formatVND(preview.totalExpense)}
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2.5 sm:p-3">
+                <span className="text-[11px] sm:text-xs text-[var(--text-muted)] block">Tổng Chi</span>
+                <strong className="text-sm sm:text-base tabular-nums text-rose-600 dark:text-rose-400">
+                  <span className="sm:hidden">-{formatCompactVND(preview.totalExpense)}</span>
+                  <span className="hidden sm:inline">-{formatVND(preview.totalExpense)}</span>
                 </strong>
               </div>
             </div>
@@ -178,8 +180,44 @@ export function StatementImportModal({
               </div>
             )}
 
-            {/* Preview table */}
-            <div className="max-h-72 overflow-auto rounded-xl border border-[var(--border-subtle)]">
+            {/* Mobile Card List Preview */}
+            <div className="sm:hidden max-h-64 overflow-y-auto space-y-2 pr-0.5">
+              {preview.rows.map((r) => (
+                <label
+                  key={r.rowIndex}
+                  className="flex items-start gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedIdx.has(r.rowIndex)}
+                    onChange={() => toggleRow(r.rowIndex)}
+                    className="mt-1 h-4 w-4 shrink-0"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-xs font-semibold leading-snug">{r.description}</p>
+                      <span
+                        className={`text-xs font-bold tabular-nums shrink-0 ${
+                          r.type === "INCOME"
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : "text-rose-600 dark:text-rose-400"
+                        }`}
+                      >
+                        {r.type === "INCOME" ? "+" : "-"}
+                        {formatVND(r.amount)}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                      {r.date} · {r.categoryName}
+                      {r.isSubscriptionLeak ? " · Định kỳ" : ""}
+                    </p>
+                  </div>
+                </label>
+              ))}
+            </div>
+
+            {/* Desktop Preview table */}
+            <div className="hidden sm:block max-h-72 overflow-auto rounded-xl border border-[var(--border-subtle)]">
               <table className="w-full text-xs text-left border-collapse">
                 <thead className="sticky top-0 bg-[var(--bg-subtle)] text-[var(--text-muted)] font-bold">
                   <tr>
@@ -229,16 +267,16 @@ export function StatementImportModal({
               </table>
             </div>
 
-            <div className="flex items-center justify-between pt-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2">
               <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
                 <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
                 Đã chọn {selectedIdx.size}/{preview.rows.length} giao dịch
               </span>
-              <div className="flex gap-2">
+              <div className="grid grid-cols-2 sm:flex gap-2">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 rounded-xl border border-[var(--border-strong)] text-xs font-semibold"
+                  className="min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-xl border border-[var(--border-strong)] text-xs font-semibold"
                 >
                   Hủy
                 </button>
@@ -246,12 +284,12 @@ export function StatementImportModal({
                   type="button"
                   disabled={importing || selectedIdx.size === 0}
                   onClick={handleCommit}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50"
+                  className="min-h-[44px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50"
                 >
                   <Check className="h-4 w-4" aria-hidden="true" />
                   {importing
                     ? "Đang nhập..."
-                    : `Nhập ${selectedIdx.size} giao dịch đã chọn`}
+                    : `Nhập (${selectedIdx.size})`}
                 </button>
               </div>
             </div>

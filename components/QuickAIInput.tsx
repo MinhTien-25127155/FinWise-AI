@@ -38,9 +38,9 @@ interface QuickAIInputProps {
 }
 
 const EXAMPLE_PROMPTS = [
-  "Sáng ăn bún bò 50k, đổ xăng 120k, chiều nhận tiền freelance 3.5tr",
-  "Trưa ăn cơm tấm 45k, mua tai nghe 1.2tr",
-  "Ăn phở 55k, trà sữa 45k, thưởng dự án 2tr",
+  "Ăn bún bò 50k, đổ xăng 120k, freelance 3.5tr",
+  "Cơm tấm 45k, mua tai nghe 1.2tr",
+  "Ăn phở 55k, trà sữa 45k, thưởng 2tr",
 ];
 
 export function QuickAIInput({
@@ -127,25 +127,25 @@ export function QuickAIInput({
   return (
     <section
       aria-label="Nhập liệu thu chi nhanh bằng AI"
-      className="surface-card rounded-[20px] p-5 space-y-3.5 relative overflow-hidden"
+      className="ai-spotlight-shell rounded-3xl p-4 sm:p-5 space-y-3.5 overflow-hidden"
     >
-      {/* Subtle top luminous accent hairline */}
+      {/* Subtle luminous gradient accent bar */}
       <div
         aria-hidden="true"
-        className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-blue-600 via-sky-500 to-emerald-500 opacity-85"
+        className="absolute inset-x-0 top-0 h-[2.5px] bg-gradient-to-r from-teal-500 via-sky-500 to-emerald-400 opacity-90"
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-3">
-          <span className="h-9 w-9 rounded-xl bg-blue-600/12 text-blue-600 dark:text-blue-400 border border-blue-500/20 flex items-center justify-center shrink-0">
+      <div className="flex items-center justify-between gap-2.5">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="h-9 w-9 rounded-2xl bg-gradient-to-br from-teal-500 to-sky-600 text-white shadow-sm shadow-teal-600/25 flex items-center justify-center shrink-0">
             <Sparkles className="h-4.5 w-4.5" aria-hidden="true" />
           </span>
-          <div>
-            <h2 className="text-sm font-bold tracking-tight">
-              Ghi chép siêu tốc bằng AI Tiếng Việt
+          <div className="min-w-0">
+            <h2 className="text-sm font-bold tracking-tight truncate">
+              AI Ghi Chép Siêu Tốc
             </h2>
-            <p className="text-xs text-[var(--text-muted)]">
-              Nhập nhiều khoản trong 1 câu — tự tách thẻ, gán hũ &amp; phân bổ theo{" "}
+            <p className="text-[11px] sm:text-xs text-[var(--text-muted)] truncate">
+              Tự tách nhiều khoản &amp; phân bổ theo{" "}
               <strong className="text-[var(--text-secondary)]">
                 {activeMethodName}
               </strong>
@@ -155,13 +155,15 @@ export function QuickAIInput({
         <button
           type="button"
           onClick={onOpenReceipt}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] text-xs font-semibold transition-colors duration-200"
+          aria-label="Quét ảnh hóa đơn bằng OCR"
+          className="h-10 sm:h-9 inline-flex items-center gap-1.5 px-3 sm:px-3.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] text-xs font-semibold shrink-0 active:scale-95 transition-all"
         >
           <Camera
-            className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400"
+            className="h-4 w-4 text-teal-600 dark:text-teal-400"
             aria-hidden="true"
           />
-          Quét hóa đơn
+          <span className="hidden sm:inline">Quét hóa đơn</span>
+          <span className="sm:hidden">Quét HĐ</span>
         </button>
       </div>
 
@@ -170,7 +172,7 @@ export function QuickAIInput({
           e.preventDefault();
           handleParse();
         }}
-        className="flex flex-col sm:flex-row gap-2.5"
+        className="flex flex-col sm:flex-row gap-2"
       >
         <label htmlFor="quick-ai-input" className="sr-only">
           Nhập câu thu chi tiếng Việt tự nhiên
@@ -186,26 +188,26 @@ export function QuickAIInput({
               handleParse();
             }
           }}
-          placeholder='VD: "Sáng ăn bún bò 50k, đổ xăng 120k, chiều nhận tiền freelance 3.5tr"'
-          className="flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-4 py-3 text-sm placeholder:text-[var(--text-muted)] focus:border-blue-600 transition-colors duration-200"
+          placeholder='VD: "Ăn bún bò 50k, đổ xăng 120k, lương 15tr"'
+          className="flex-1 min-h-[48px] rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-4 py-2.5 text-base sm:text-sm placeholder:text-[var(--text-muted)] focus:border-blue-600 transition-colors duration-200"
         />
         <button
           type="submit"
           disabled={parsing || !text.trim()}
-          className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition-colors duration-200 disabled:opacity-50 shrink-0"
+          className="min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-500 hover:to-sky-500 text-white shadow-md shadow-teal-600/25 text-sm font-semibold active:scale-[0.98] transition-all disabled:opacity-45 shrink-0"
         >
           {parsing ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           ) : (
             <Wand2 className="h-4 w-4" aria-hidden="true" />
           )}
-          {parsing ? "Đang tách..." : "Phân tích ngay"}
+          {parsing ? "Đang tách..." : "Phân tích"}
         </button>
       </form>
 
       {drafts.length === 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="text-[var(--text-muted)] font-semibold mr-1">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 -mx-1 px-1 sm:flex-wrap sm:overflow-visible">
+          <span className="text-[11px] text-[var(--text-muted)] font-semibold shrink-0">
             Thử nhanh:
           </span>
           {EXAMPLE_PROMPTS.map((ex) => (
@@ -216,7 +218,7 @@ export function QuickAIInput({
                 setText(ex);
                 handleParse(ex);
               }}
-              className="px-3 py-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/80 hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] text-left transition-colors duration-200 truncate max-w-full"
+              className="shrink-0 sm:shrink px-3.5 py-1.5 min-h-[34px] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/85 hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] text-xs font-medium text-left active:scale-95 transition-all"
             >
               {ex}
             </button>
@@ -232,9 +234,9 @@ export function QuickAIInput({
 
       {/* Preview Cards */}
       {drafts.length > 0 && (
-        <div className="rounded-2xl border border-blue-500/25 bg-blue-500/5 p-4 space-y-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+        <div className="rounded-2xl border border-blue-500/25 bg-blue-500/[0.05] p-3.5 sm:p-4 space-y-3.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-bold text-blue-700 dark:text-blue-300">
                 Đã tách {drafts.length} giao dịch nháp
               </span>
@@ -243,11 +245,11 @@ export function QuickAIInput({
                 {mode === "GEMINI" ? "Gemini 2.5 Flash" : "Local Smart Parser"}
               </span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="grid grid-cols-2 sm:flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setDrafts([])}
-                className="px-3 py-1.5 rounded-xl text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] transition-colors"
+                className="min-h-[40px] sm:min-h-[36px] px-3.5 py-1.5 rounded-xl border border-[var(--border-strong)] sm:border-transparent text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] transition-colors"
               >
                 Hủy nháp
               </button>
@@ -255,10 +257,10 @@ export function QuickAIInput({
                 type="button"
                 onClick={handleConfirmAll}
                 disabled={saving}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-colors disabled:opacity-60"
+                className="min-h-[40px] sm:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-xl btn-lux-emerald text-xs font-semibold active:scale-95 transition-all disabled:opacity-60"
               >
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                {saving ? "Đang lưu..." : "Xác nhận lưu tất cả"}
+                {saving ? "Đang lưu..." : "Lưu tất cả"}
               </button>
             </div>
           </div>
@@ -270,7 +272,7 @@ export function QuickAIInput({
               return (
                 <div
                   key={idx}
-                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] p-3.5 space-y-2.5 shadow-sm"
+                  className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] p-3.5 space-y-2.5 shadow-sm"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span
@@ -305,9 +307,9 @@ export function QuickAIInput({
                         setDrafts((prev) => prev.filter((_, i) => i !== idx))
                       }
                       aria-label={`Xóa thẻ nháp ${item.description}`}
-                      className="p-1 rounded-lg text-[var(--text-muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors"
+                      className="h-9 w-9 inline-flex items-center justify-center rounded-xl text-[var(--text-muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors"
                     >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
 
@@ -318,7 +320,7 @@ export function QuickAIInput({
                     onChange={(e) =>
                       updateDraft(idx, { description: e.target.value })
                     }
-                    className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs font-semibold"
+                    className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm sm:text-xs font-semibold"
                   />
 
                   <div className="grid grid-cols-2 gap-2">
@@ -334,7 +336,7 @@ export function QuickAIInput({
                           categoryName: cat?.name ?? item.categoryName,
                         });
                       }}
-                      className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2 py-1.5 text-[11px] font-medium"
+                      className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs font-medium"
                     >
                       {matchingCats.map((c) => (
                         <option key={c.id} value={c.id}>
@@ -354,7 +356,7 @@ export function QuickAIInput({
                             bucketName: b?.name ?? null,
                           });
                         }}
-                        className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2 py-1.5 text-[11px] font-medium"
+                        className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs font-medium"
                       >
                         {buckets.map((b) => (
                           <option key={b.id} value={b.id}>
@@ -363,7 +365,7 @@ export function QuickAIInput({
                         ))}
                       </select>
                     ) : (
-                      <span className="inline-flex items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 px-2 py-1 text-[11px] font-semibold">
+                      <span className="inline-flex items-center justify-center rounded-xl bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 px-2 py-1.5 text-xs font-semibold">
                         Chia tự động
                       </span>
                     )}

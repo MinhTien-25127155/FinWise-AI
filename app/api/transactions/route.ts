@@ -47,8 +47,8 @@ export async function GET(request: NextRequest) {
     if (paymentMethod && paymentMethod !== "ALL") where.paymentMethod = paymentMethod;
     if (search) {
       where.OR = [
-        { description: { contains: search } },
-        { note: { contains: search } },
+        { description: { contains: search, mode: "insensitive" } },
+        { note: { contains: search, mode: "insensitive" } },
       ];
     }
 

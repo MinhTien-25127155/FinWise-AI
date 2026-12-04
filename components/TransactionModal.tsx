@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { ModalDialog } from "./ModalDialog";
-import { formatVND, parseVietnameseAmount } from "@/lib/format";
+import { formatCompactVND, formatVND, parseVietnameseAmount } from "@/lib/format";
 import { calculateAllocation } from "@/lib/allocation-engine";
 import type {
   AllocationMethodDTO,
@@ -212,24 +212,24 @@ function TransactionForm({
         <button
           type="button"
           onClick={() => handleTypeChange("EXPENSE")}
-          className={`py-2 px-3 rounded-lg text-sm font-semibold transition-all ${
+          className={`min-h-[44px] py-2 px-3 rounded-lg text-sm font-semibold active:scale-[0.98] transition-all ${
             type === "EXPENSE"
               ? "bg-rose-600 text-white shadow-sm"
               : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           }`}
         >
-          Chi tiêu (Expense)
+          Chi tiêu
         </button>
         <button
           type="button"
           onClick={() => handleTypeChange("INCOME")}
-          className={`py-2 px-3 rounded-lg text-sm font-semibold transition-all ${
+          className={`min-h-[44px] py-2 px-3 rounded-lg text-sm font-semibold active:scale-[0.98] transition-all ${
             type === "INCOME"
               ? "bg-emerald-600 text-white shadow-sm"
               : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           }`}
         >
-          Thu nhập (Income)
+          Thu nhập
         </button>
       </div>
 
@@ -255,7 +255,7 @@ function TransactionForm({
           onChange={(e) => setAmountInput(e.target.value)}
           className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-base font-semibold tabular-nums focus:outline-2 focus:outline-indigo-500"
         />
-        <div className="flex flex-wrap gap-1.5 mt-2">
+        <div className="grid grid-cols-4 gap-2 mt-2">
           {(type === "INCOME"
             ? ["3tr", "10tr", "15tr", "25tr"]
             : ["50k", "150k", "500k", "1.5tr"]
@@ -264,7 +264,11 @@ function TransactionForm({
               key={preset}
               type="button"
               onClick={() => setAmountInput(preset)}
-              className="text-xs px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)] font-medium transition-colors"
+              className={`min-h-[38px] text-xs px-2 py-1.5 rounded-xl border font-semibold active:scale-95 transition-all ${
+                amountInput === preset
+                  ? "border-blue-600 bg-blue-600/12 text-blue-700 dark:text-blue-300"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)]"
+              }`}
             >
               {preset}
             </button>
@@ -361,7 +365,7 @@ function TransactionForm({
               const remaining = b.allocatedAmount - b.spentAmount;
               return (
                 <option key={b.id} value={b.id}>
-                  {b.name} ({b.percentage}% — Còn {formatVND(remaining)})
+                  {b.name} ({b.percentage}% · Còn {formatCompactVND(remaining)})
                 </option>
               );
             })}
@@ -423,9 +427,10 @@ function TransactionForm({
                           {b.name}
                         </span>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                         <input
                           type="number"
+                          inputMode="numeric"
                           min={0}
                           max={100}
                           step={1}
@@ -440,12 +445,12 @@ function TransactionForm({
                               ),
                             }))
                           }
-                          className="w-16 rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2 py-1 text-xs text-right tabular-nums"
+                          className="w-14 sm:w-16 rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-1.5 sm:px-2 py-1 text-xs text-right tabular-nums"
                         />
                         <span className="text-xs text-[var(--text-secondary)]">
                           %
                         </span>
-                        <span className="text-xs font-bold tabular-nums w-28 text-right text-emerald-600 dark:text-emerald-400">
+                        <span className="text-xs font-bold tabular-nums w-22 sm:w-28 text-right text-emerald-600 dark:text-emerald-400">
                           +{formatVND(previewItem?.amount ?? 0)}
                         </span>
                       </div>
@@ -497,21 +502,21 @@ function TransactionForm({
         </div>
       )}
 
-      <div className="flex items-center justify-end gap-2.5 pt-2">
+      <div className="sticky bottom-0 -mx-4 sm:-mx-5 -mb-4 sm:-mb-5 px-4 sm:px-5 py-3.5 bg-[var(--bg-surface-solid)] border-t border-[var(--border-subtle)] grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2.5 z-10">
         <button
           type="button"
           onClick={onClose}
-          className="px-4 py-2.5 rounded-xl border border-[var(--border-strong)] text-sm font-medium hover:bg-[var(--bg-subtle)] transition-colors"
+          className="min-h-[46px] px-4 py-2.5 rounded-xl border border-[var(--border-strong)] text-sm font-medium hover:bg-[var(--bg-subtle)] active:scale-[0.98] transition-all"
         >
           Hủy
         </button>
         <button
           type="submit"
           disabled={submitting}
-          className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white shadow-sm transition-colors duration-200 disabled:opacity-60 ${
+          className={`min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white shadow-sm active:scale-[0.98] transition-all duration-150 disabled:opacity-60 ${
             type === "INCOME"
-              ? "bg-emerald-600 hover:bg-emerald-700"
-              : "bg-blue-600 hover:bg-blue-700"
+              ? "bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500"
+              : "bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-500 hover:to-sky-500"
           }`}
         >
           <Check className="h-4 w-4" aria-hidden="true" />
@@ -521,7 +526,7 @@ function TransactionForm({
               : editTx
                 ? "Lưu thay đổi"
                 : type === "INCOME" && autoAllocate
-                  ? "Áp dụng phân bổ ngay"
+                  ? "Phân bổ ngay"
                   : "Lưu giao dịch"}
           </span>
         </button>

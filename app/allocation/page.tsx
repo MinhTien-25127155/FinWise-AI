@@ -37,13 +37,11 @@ const BUCKET_COLORS = [
 ];
 
 const METHOD_AUDIENCE: Record<string, string> = {
-  "50_30_20": "Người đi làm thu nhập ổn định, mới bắt đầu quản lý tài chính",
-  "6_JARS": "Người muốn quản trị toàn diện và cân bằng cuộc sống",
-  PAY_YOURSELF_FIRST:
-    "Người hay vung tay quá trán, cần khóa cứng kỷ luật tiết kiệm",
-  "80_20": "Người thích sự tối giản, ít thao tác chia nhỏ",
-  CUSTOM:
-    "Người có hoàn cảnh đặc thù (trả nợ, nuôi con nhỏ, gom tiền mua nhà...)",
+  "50_30_20": "Thu nhập ổn định, mới bắt đầu quản lý tài chính",
+  "6_JARS": "Muốn quản trị toàn diện và cân bằng cuộc sống",
+  PAY_YOURSELF_FIRST: "Hay vung tay quá trán, cần khóa cứng kỷ luật tiết kiệm",
+  "80_20": "Thích sự tối giản, ít thao tác chia nhỏ",
+  CUSTOM: "Hoàn cảnh đặc thù (trả nợ, nuôi con nhỏ, gom tiền mua nhà...)",
 };
 
 export default function AllocationLabPage() {
@@ -202,26 +200,28 @@ export default function AllocationLabPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <div>
-        <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight">
+        <h1 className="hidden md:block text-2xl sm:text-[26px] font-bold tracking-tight">
           Phân Bổ Tiền &amp; Mô Phỏng (Allocation Lab)
         </h1>
-        <p className="text-sm text-[var(--text-muted)] mt-1">
-          So sánh 5 phương pháp quản lý tài chính kinh điển, mô phỏng chia lương và tùy chỉnh hũ theo hoàn cảnh riêng.
+        <p className="text-xs sm:text-sm text-[var(--text-muted)] md:mt-1">
+          <span className="md:hidden">Vuốt ngang chọn 1 trong 5 phương pháp · </span>
+          So sánh quy tắc chia lương và tùy chỉnh hũ theo hoàn cảnh riêng.
         </p>
       </div>
 
-      {/* 5 Method Bento Cards */}
+      {/* 5 Method Bento Cards — Horizontal Snap Carousel on Mobile, Bento Grid on Desktop */}
       <section aria-label="Danh sách 5 phương pháp phân bổ">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="flex md:grid md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 overflow-x-auto md:overflow-visible snap-x snap-mandatory no-scrollbar -mx-3.5 px-3.5 md:mx-0 md:px-0 pb-1">
           {methods.map((m) => {
             const isActive = m.id === activeMethodId;
             const isSelected = m.id === selectedMethod?.id;
             return (
               <div
                 key={m.id}
-                className={`surface-card surface-card-interactive rounded-[20px] p-5 flex flex-col justify-between gap-4 ${
+                onClick={() => setSelectedId(m.id)}
+                className={`min-w-[82vw] sm:min-w-[310px] md:min-w-0 snap-start surface-card surface-card-interactive rounded-3xl p-4 sm:p-5 flex flex-col justify-between gap-3.5 cursor-pointer ${
                   isSelected
                     ? "border-blue-600 ring-2 ring-blue-600/20"
                     : ""
@@ -265,24 +265,23 @@ export default function AllocationLabPage() {
                     ))}
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedId(m.id)}
-                      className="text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
-                    >
-                      {m.buckets.length} hũ · {isSelected ? "Đang xem" : "Mô phỏng"}
-                    </button>
+                    <span className="text-xs font-semibold text-[var(--text-muted)]">
+                      {m.buckets.length} hũ · {isSelected ? "Đang xem" : "Chạm xem"}
+                    </span>
                     <button
                       type="button"
                       disabled={saving || isActive}
-                      onClick={() => handleActivateMethod(m)}
-                      className={`text-xs font-semibold px-3.5 py-1.5 rounded-xl transition-colors duration-200 ${
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleActivateMethod(m);
+                      }}
+                      className={`min-h-[38px] text-xs font-semibold px-3.5 py-1.5 rounded-xl active:scale-95 transition-all duration-150 ${
                         isActive
                           ? "bg-[var(--bg-subtle)] text-[var(--text-muted)]"
-                          : "bg-blue-600 hover:bg-blue-700 text-white shadow-xs"
+                          : "bg-gradient-to-r from-teal-600 to-sky-600 text-white shadow-sm"
                       }`}
                     >
-                      {isActive ? "Đang áp dụng" : "Áp dụng phương pháp"}
+                      {isActive ? "Đang áp dụng" : "Áp dụng"}
                     </button>
                   </div>
                 </div>
@@ -294,21 +293,21 @@ export default function AllocationLabPage() {
 
       {/* Simulator + Custom Editor */}
       {selectedMethod && (
-        <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 sm:gap-5">
           {/* Salary Simulator */}
           <section
             aria-label="Công cụ mô phỏng chia tiền"
-            className="lg:col-span-2 surface-card rounded-[20px] p-5 space-y-4"
+            className="lg:col-span-2 surface-card rounded-3xl p-4 sm:p-5 space-y-4"
           >
             <div className="flex items-center gap-2.5">
               <span className="h-9 w-9 rounded-xl bg-blue-600/12 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
                 <Calculator className="h-4.5 w-4.5" aria-hidden="true" />
               </span>
-              <div>
-                <h2 className="text-base font-bold tracking-tight">
+              <div className="min-w-0">
+                <h2 className="text-sm sm:text-base font-bold tracking-tight">
                   Mô phỏng chia thu nhập
                 </h2>
-                <p className="text-xs text-[var(--text-muted)]">
+                <p className="text-xs text-[var(--text-muted)] truncate">
                   {selectedMethod.name}
                 </p>
               </div>
@@ -317,7 +316,7 @@ export default function AllocationLabPage() {
             <div>
               <div className="flex justify-between items-center mb-1.5">
                 <label htmlFor="sim-salary" className="text-xs font-semibold">
-                  Mức thu nhập giả định
+                  Thu nhập giả định
                 </label>
                 <span className="text-xs font-bold text-blue-600 dark:text-blue-400 tabular-nums">
                   {formatVND(simSalary)}
@@ -329,15 +328,19 @@ export default function AllocationLabPage() {
                 value={simInput}
                 onChange={(e) => setSimInput(e.target.value)}
                 placeholder="VD: 15tr, 25000000"
-                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3.5 py-2.5 text-sm font-semibold tabular-nums"
+                className="w-full min-h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3.5 py-2.5 text-base sm:text-sm font-semibold tabular-nums"
               />
-              <div className="flex flex-wrap gap-1.5 mt-2">
+              <div className="grid grid-cols-4 gap-2 mt-2">
                 {["10tr", "15tr", "25tr", "40tr"].map((val) => (
                   <button
                     key={val}
                     type="button"
                     onClick={() => setSimInput(val)}
-                    className="text-xs font-semibold px-3 py-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)] transition-colors"
+                    className={`min-h-[38px] text-xs font-semibold px-2 py-1.5 rounded-xl border active:scale-95 transition-all ${
+                      simInput === val
+                        ? "border-blue-600 bg-blue-600/12 text-blue-700 dark:text-blue-300"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)]"
+                    }`}
                   >
                     {val}
                   </button>
@@ -345,7 +348,7 @@ export default function AllocationLabPage() {
               </div>
             </div>
 
-            <div className="space-y-2.5 pt-2">
+            <div className="space-y-2 pt-1">
               {simBreakdown.map((item) => (
                 <div
                   key={item.bucketId}
@@ -365,7 +368,7 @@ export default function AllocationLabPage() {
                       </p>
                     </div>
                   </div>
-                  <span className="text-sm font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                  <span className="text-sm font-bold tabular-nums text-emerald-600 dark:text-emerald-400 shrink-0">
                     {formatVND(item.amount)}
                   </span>
                 </div>
@@ -376,7 +379,7 @@ export default function AllocationLabPage() {
           {/* Method Details / Custom Editor */}
           <section
             aria-label="Chi tiết và chỉnh sửa hũ"
-            className="lg:col-span-3 surface-card rounded-[20px] p-5 space-y-4"
+            className="lg:col-span-3 surface-card rounded-3xl p-4 sm:p-5 space-y-4"
           >
             {selectedMethod.code === "CUSTOM" ? (
               <>
@@ -386,11 +389,11 @@ export default function AllocationLabPage() {
                       <Sparkles className="h-4.5 w-4.5" aria-hidden="true" />
                     </span>
                     <div>
-                      <h2 className="text-base font-bold tracking-tight">
-                        Thiết kế Hũ Tùy chỉnh (Custom Allocation)
+                      <h2 className="text-sm sm:text-base font-bold tracking-tight">
+                        Thiết kế Hũ Tùy chỉnh
                       </h2>
                       <p className="text-xs text-[var(--text-muted)]">
-                        Thêm/xóa hũ, chọn màu và kéo thanh trượt đặt % (tổng = 100%)
+                        Kéo thanh trượt đặt % (tổng = 100%)
                       </p>
                     </div>
                   </div>
@@ -410,10 +413,10 @@ export default function AllocationLabPage() {
                         },
                       ])
                     }
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] transition-colors"
+                    className="min-h-[40px] inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] active:scale-95 transition-all"
                   >
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Thêm hũ mới</span>
+                    <span>Thêm hũ</span>
                   </button>
                 </div>
 
@@ -423,7 +426,7 @@ export default function AllocationLabPage() {
                       key={`${b.code}-${idx}`}
                       className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] p-3.5 space-y-3"
                     >
-                      <div className="flex flex-wrap items-center gap-2.5">
+                      <div className="flex items-center gap-2">
                         <input
                           type="color"
                           aria-label={`Màu sắc cho ${b.name}`}
@@ -435,7 +438,7 @@ export default function AllocationLabPage() {
                               )
                             )
                           }
-                          className="h-8 w-8 rounded-lg border border-[var(--border-subtle)] cursor-pointer bg-transparent"
+                          className="h-10 w-10 rounded-lg border border-[var(--border-subtle)] cursor-pointer bg-transparent shrink-0"
                         />
                         <input
                           type="text"
@@ -448,28 +451,8 @@ export default function AllocationLabPage() {
                               )
                             )
                           }
-                          className="flex-1 min-w-[140px] rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-1.5 text-sm font-semibold"
+                          className="flex-1 min-w-0 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm font-semibold"
                         />
-                        <select
-                          aria-label="Nhóm chức năng của hũ"
-                          value={b.bucketType}
-                          onChange={(e) =>
-                            setCustomBuckets((prev) =>
-                              prev.map((item, i) =>
-                                i === idx
-                                  ? { ...item, bucketType: e.target.value }
-                                  : item
-                              )
-                            )
-                          }
-                          className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs font-medium"
-                        >
-                          <option value="ESSENTIAL">Thiết yếu (Essential)</option>
-                          <option value="DISCRETIONARY">Hưởng thụ (Wants)</option>
-                          <option value="SAVINGS">Tiết kiệm (Savings)</option>
-                          <option value="INVESTMENT">Đầu tư (Investment)</option>
-                          <option value="GIVE">Cho đi (Give)</option>
-                        </select>
                         {customBuckets.length > 1 && (
                           <button
                             type="button"
@@ -479,12 +462,33 @@ export default function AllocationLabPage() {
                               )
                             }
                             aria-label={`Xóa hũ ${b.name}`}
-                            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors"
+                            className="h-10 w-10 inline-flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-rose-600 hover:bg-rose-500/10 shrink-0 transition-colors"
                           >
                             <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </button>
                         )}
                       </div>
+
+                      <select
+                        aria-label="Nhóm chức năng của hũ"
+                        value={b.bucketType}
+                        onChange={(e) =>
+                          setCustomBuckets((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? { ...item, bucketType: e.target.value }
+                                : item
+                            )
+                          )
+                        }
+                        className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-medium"
+                      >
+                        <option value="ESSENTIAL">Thiết yếu (Essential)</option>
+                        <option value="DISCRETIONARY">Hưởng thụ (Wants)</option>
+                        <option value="SAVINGS">Tiết kiệm (Savings)</option>
+                        <option value="INVESTMENT">Đầu tư (Investment)</option>
+                        <option value="GIVE">Cho đi (Give)</option>
+                      </select>
 
                       <div className="flex items-center gap-3">
                         <input
@@ -505,9 +509,10 @@ export default function AllocationLabPage() {
                           }
                           className="flex-1 cursor-pointer"
                         />
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1 shrink-0">
                           <input
                             type="number"
+                            inputMode="numeric"
                             min={0}
                             max={100}
                             aria-label={`Nhập phần trăm ${b.name}`}
@@ -527,7 +532,7 @@ export default function AllocationLabPage() {
                                 )
                               )
                             }
-                            className="w-16 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2 py-1 text-xs text-right font-bold tabular-nums"
+                            className="w-16 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2 py-1.5 text-sm sm:text-xs text-right font-bold tabular-nums"
                           />
                           <span className="text-xs font-semibold">%</span>
                         </div>
@@ -536,7 +541,7 @@ export default function AllocationLabPage() {
                   ))}
                 </div>
 
-                <div className="flex items-center justify-between gap-3 pt-3 border-t border-[var(--border-subtle)] flex-wrap">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-[var(--border-subtle)]">
                   <div className="flex items-center gap-2 text-sm">
                     {!customValidation.valid && (
                       <AlertCircle
@@ -545,7 +550,7 @@ export default function AllocationLabPage() {
                       />
                     )}
                     <span className="text-[var(--text-secondary)]">
-                      Tổng tỷ lệ hiện tại:
+                      Tổng tỷ lệ:
                     </span>
                     <strong
                       className={`tabular-nums ${
@@ -562,7 +567,7 @@ export default function AllocationLabPage() {
                     type="button"
                     disabled={!customValidation.valid || saving}
                     onClick={handleSaveCustom}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition-colors disabled:opacity-50"
+                    className="min-h-[46px] w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-500 hover:to-sky-500 text-white shadow-md shadow-teal-600/25 text-sm font-semibold active:scale-[0.98] transition-all disabled:opacity-50"
                   >
                     <Check className="h-4 w-4" aria-hidden="true" />
                     <span>
@@ -577,8 +582,8 @@ export default function AllocationLabPage() {
                   <span className="h-9 w-9 rounded-xl bg-blue-600/12 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
                     <Layers className="h-4.5 w-4.5" aria-hidden="true" />
                   </span>
-                  <div>
-                    <h2 className="text-base font-bold tracking-tight">
+                  <div className="min-w-0">
+                    <h2 className="text-sm sm:text-base font-bold tracking-tight">
                       Cấu trúc {selectedMethod.name}
                     </h2>
                     <p className="text-xs text-[var(--text-muted)]">
@@ -591,7 +596,7 @@ export default function AllocationLabPage() {
                   {selectedMethod.buckets.map((b) => (
                     <div
                       key={b.id}
-                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] p-3.5 flex items-center justify-between gap-4"
+                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] p-3.5 flex items-center justify-between gap-3"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <span
@@ -599,13 +604,13 @@ export default function AllocationLabPage() {
                           style={{ backgroundColor: b.color }}
                         />
                         <div className="min-w-0">
-                          <p className="text-sm font-bold">{b.name}</p>
-                          <p className="text-xs text-[var(--text-muted)]">
-                            Mã: {b.code} · Nhóm: {b.bucketType}
+                          <p className="text-sm font-bold truncate">{b.name}</p>
+                          <p className="text-xs text-[var(--text-muted)] truncate">
+                            Mã: {b.code} · {b.bucketType}
                           </p>
                         </div>
                       </div>
-                      <span className="text-base font-bold tabular-nums text-blue-600 dark:text-blue-400">
+                      <span className="text-base font-bold tabular-nums text-blue-600 dark:text-blue-400 shrink-0">
                         {b.percentage}%
                       </span>
                     </div>
@@ -618,7 +623,7 @@ export default function AllocationLabPage() {
                       type="button"
                       disabled={saving}
                       onClick={() => handleActivateMethod(selectedMethod)}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition-colors"
+                      className="min-h-[46px] w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-500 hover:to-sky-500 text-white shadow-md shadow-teal-600/25 text-sm font-semibold active:scale-[0.98] transition-all"
                     >
                       <Check className="h-4 w-4" aria-hidden="true" />
                       <span>Kích hoạt {selectedMethod.name} ngay</span>

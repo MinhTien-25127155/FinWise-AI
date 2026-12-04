@@ -178,21 +178,21 @@ function TransferForm({
         </p>
       )}
 
-      <div className="flex justify-end gap-2.5 pt-2">
+      <div className="grid grid-cols-2 sm:flex sm:justify-end gap-2.5 pt-2">
         <button
           type="button"
           onClick={onClose}
-          className="px-4 py-2 rounded-xl border border-[var(--border-strong)] text-sm font-medium"
+          className="min-h-[46px] px-4 py-2 rounded-xl border border-[var(--border-strong)] text-sm font-medium active:scale-[0.98] transition-all"
         >
           Hủy
         </button>
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-colors duration-200 disabled:opacity-60"
+          className="min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold active:scale-[0.98] transition-all duration-150 disabled:opacity-60"
         >
           <ArrowRightLeft className="h-4 w-4" aria-hidden="true" />
-          {submitting ? "Đang chuyển..." : "Xác nhận chuyển"}
+          {submitting ? "Đang chuyển..." : "Chuyển ngay"}
         </button>
       </div>
     </form>

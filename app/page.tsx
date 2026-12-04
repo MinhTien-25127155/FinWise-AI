@@ -13,13 +13,26 @@ import {
   TrendingDown,
   ShieldCheck,
   Gauge,
+  ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   Bot,
   Sparkles,
   Lightbulb,
   CalendarClock,
+  Camera,
+  Eye,
+  EyeOff,
+  ArrowUpRight,
+  ArrowDownLeft,
 } from "lucide-react";
-import { formatVND, getMonthKey, PAYMENT_METHOD_LABELS } from "@/lib/format";
+import {
+  formatCompactVND,
+  formatVND,
+  getMonthKey,
+  PAYMENT_METHOD_LABELS,
+} from "@/lib/format";
 import { isSavingsBucketType } from "@/lib/allocation-engine";
 import { useToast } from "@/components/ToastProvider";
 import { IconBadge } from "@/components/IconBadge";
@@ -36,6 +49,16 @@ export default function DashboardPage() {
   const [monthKey, setMonthKey] = useState(() => getMonthKey());
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [hideBalances, setHideBalances] = useState(false);
+  const [showAllAlerts, setShowAllAlerts] = useState(false);
+
+  const shiftMonth = (delta: number) => {
+    const [y, m] = monthKey.split("-").map(Number);
+    const d = new Date(y, m - 1 + delta, 1);
+    setMonthKey(getMonthKey(d));
+  };
+  const [monthYear, monthNum] = monthKey.split("-");
+  const compactMonthLabel = `T${Number(monthNum)}/${monthYear}`;
 
   const [txModalOpen, setTxModalOpen] = useState(false);
   const [txDefaultType, setTxDefaultType] = useState<"INCOME" | "EXPENSE">(
@@ -62,6 +85,11 @@ export default function DashboardPage() {
   useEffect(() => {
     fetchDashboard();
   }, [fetchDashboard]);
+
+  const money = (amount: number, compact = false) => {
+    if (hideBalances) return "••••••";
+    return compact ? formatCompactVND(amount) : formatVND(amount);
+  };
 
   const handleTransactionSaved = (
     alerts?: Array<{ severity: string; title: string; message: string }>
@@ -114,21 +142,19 @@ export default function DashboardPage() {
 
   if (loading && !data) {
     return (
-      <div className="space-y-6 animate-pulse">
-        <div className="h-14 w-80 rounded-2xl bg-[var(--bg-subtle)]" />
-        <div className="h-32 rounded-[20px] bg-[var(--bg-subtle)]" />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-32 rounded-[20px] bg-[var(--bg-subtle)]" />
-          ))}
+      <div className="space-y-4 sm:space-y-5 animate-pulse">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-8 h-64 rounded-[28px] bg-[var(--bg-subtle)]" />
+          <div className="lg:col-span-4 h-64 rounded-[28px] bg-[var(--bg-subtle)]" />
         </div>
+        <div className="h-32 rounded-3xl bg-[var(--bg-subtle)]" />
       </div>
     );
   }
 
   if (!data) {
     return (
-      <div className="surface-card rounded-[20px] p-8 text-center">
+      <div className="surface-card rounded-3xl p-8 text-center">
         <p className="text-sm text-[var(--text-muted)]">
           Không thể tải dữ liệu bảng điều khiển. Vui lòng thử tải lại trang.
         </p>
@@ -144,70 +170,303 @@ export default function DashboardPage() {
       : 0;
 
   return (
-    <div className="space-y-6">
-      {/* Header Command Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight">
-              Tổng quan Tài chính
-            </h1>
-            <Link
-              href="/allocation"
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-600/10 text-blue-700 dark:text-blue-300 border border-blue-500/20 hover:bg-blue-600/16 transition-colors duration-200"
-            >
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              {activeMethod.name}
-            </Link>
-          </div>
-          <p className="text-sm text-[var(--text-muted)]">
-            Xin chào <strong className="text-[var(--text-primary)]">{data.profile.name}</strong> — Đã qua{" "}
-            <span className="tabular-nums font-medium">{kpis.monthTimeRatio}%</span> thời gian tháng, còn{" "}
-            <span className="tabular-nums font-medium">{kpis.remainingDays}</span> ngày.
-          </p>
-        </div>
+    <div className="space-y-4 sm:space-y-5">
+      {/* Row 1: Modern Asymmetric Bento Grid — Hero Wallet + 4 KPIs (8 cols) | Health Score Pulse (4 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
+        {/* Left: Unified Light/Dark Luminous Balance Hero */}
+        <section
+          aria-label="Tổng quan số dư và chỉ số chính"
+          className="lg:col-span-8 rounded-[28px] p-4 sm:p-6 flex flex-col justify-between gap-5 bg-gradient-to-br from-white via-teal-50/55 to-sky-50/75 dark:from-[#0e1926] dark:via-[#102230] dark:to-[#0c1724] border border-teal-500/20 dark:border-teal-400/20 shadow-[0_12px_32px_-12px_rgba(13,148,136,0.16)] dark:shadow-[0_18px_40px_-12px_rgba(0,0,0,0.55)] text-[var(--text-primary)]"
+        >
+          {/* Top Utility Bar */}
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2 min-w-0">
+              <Link
+                href="/allocation"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-bold bg-teal-500/12 hover:bg-teal-500/20 text-teal-700 dark:text-teal-300 border border-teal-500/25 transition-colors"
+              >
+                <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{activeMethod.name}</span>
+              </Link>
+              <span className="hidden sm:inline text-xs text-[var(--text-muted)]">
+                · Xin chào <strong className="text-[var(--text-primary)]">{data.profile.name}</strong>
+              </span>
+            </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="inline-flex items-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-2 shadow-xs">
-            <label htmlFor="dash-month" className="sr-only">
-              Chọn tháng
-            </label>
-            <input
-              id="dash-month"
-              type="month"
-              value={monthKey}
-              onChange={(e) => e.target.value && setMonthKey(e.target.value)}
-              className="bg-transparent text-xs font-semibold focus:outline-none cursor-pointer"
+            <div className="flex items-center gap-1.5 shrink-0">
+              <div className="inline-flex items-center rounded-full bg-white/85 dark:bg-white/[0.07] border border-slate-900/10 dark:border-white/12 p-0.5 shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => shiftMonth(-1)}
+                  aria-label="Tháng trước"
+                  className="h-8 w-8 inline-flex items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] active:scale-95 transition-all"
+                >
+                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <span className="px-1.5 text-xs font-bold tabular-nums text-[var(--text-primary)] whitespace-nowrap">
+                  {compactMonthLabel}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => shiftMonth(1)}
+                  aria-label="Tháng sau"
+                  className="h-8 w-8 inline-flex items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] active:scale-95 transition-all"
+                >
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setHideBalances((v) => !v)}
+                aria-label={hideBalances ? "Hiện số dư" : "Ẩn số dư"}
+                aria-pressed={hideBalances}
+                className="h-9 w-9 inline-flex items-center justify-center rounded-full bg-white/85 dark:bg-white/[0.07] border border-slate-900/10 dark:border-white/12 text-[var(--text-secondary)] hover:text-[var(--text-primary)] shadow-xs active:scale-95 transition-all"
+              >
+                {hideBalances ? (
+                  <EyeOff className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Center Balance + Quick Actions */}
+          <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4">
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                  Số dư ròng tháng {monthKey}
+                </span>
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border ${
+                    isUnderSaving
+                      ? "bg-rose-500/12 text-rose-700 dark:text-rose-300 border-rose-500/25"
+                      : "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
+                  }`}
+                >
+                  {isUnderSaving ? "Cần tiết chế" : "Đạt mục tiêu"}
+                </span>
+              </div>
+
+              <p className="text-3xl sm:text-[42px] font-extrabold tracking-tight tabular-nums leading-none text-[var(--text-primary)]">
+                {kpis.netSavings < 0 && !hideBalances ? "-" : ""}
+                {money(Math.abs(kpis.netSavings))}
+              </p>
+
+              <div className="flex items-center gap-3 pt-1 max-w-sm">
+                <div className="flex-1 h-1.5 rounded-full bg-slate-900/10 dark:bg-white/12 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-teal-500 to-sky-500"
+                    style={{ width: `${Math.min(100, kpis.monthTimeRatio)}%` }}
+                  />
+                </div>
+                <span className="text-[11px] font-semibold text-[var(--text-muted)] tabular-nums shrink-0">
+                  {kpis.monthTimeRatio}% tháng · còn {kpis.remainingDays} ngày
+                </span>
+              </div>
+            </div>
+
+            {/* 4 Sleek Cohesive Quick Actions */}
+            <div className="grid grid-cols-4 items-stretch sm:flex sm:items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setTxDefaultType("EXPENSE");
+                  setTxModalOpen(true);
+                }}
+                className="min-h-[54px] sm:min-h-[44px] flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 px-1 sm:px-4 py-2 rounded-2xl bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-500 hover:to-sky-500 text-white shadow-md shadow-teal-600/25 text-[10.5px] sm:text-xs font-bold whitespace-nowrap active:scale-95 transition-all"
+              >
+                <ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Chi tiêu</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setTxDefaultType("INCOME");
+                  setTxModalOpen(true);
+                }}
+                className="min-h-[54px] sm:min-h-[44px] flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 px-1 sm:px-4 py-2 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-md shadow-emerald-600/25 text-[10.5px] sm:text-xs font-bold whitespace-nowrap active:scale-95 transition-all"
+              >
+                <ArrowDownLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Thu nhập</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setReceiptOpen(true)}
+                className="min-h-[54px] sm:min-h-[44px] flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 px-1 sm:px-3.5 py-2 rounded-2xl bg-white/85 dark:bg-white/[0.07] hover:bg-white dark:hover:bg-white/[0.12] border border-slate-900/10 dark:border-white/12 text-[var(--text-primary)] text-[10.5px] sm:text-xs font-semibold whitespace-nowrap shadow-xs active:scale-95 transition-all"
+              >
+                <Camera className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0" aria-hidden="true" />
+                <span>Quét HĐ</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setTransferOpen(true)}
+                className="min-h-[54px] sm:min-h-[44px] flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 px-1 sm:px-3.5 py-2 rounded-2xl bg-white/85 dark:bg-white/[0.07] hover:bg-white dark:hover:bg-white/[0.12] border border-slate-900/10 dark:border-white/12 text-[var(--text-primary)] text-[10.5px] sm:text-xs font-semibold whitespace-nowrap shadow-xs active:scale-95 transition-all"
+              >
+                <ArrowLeftRight className="h-4 w-4 text-teal-600 dark:text-teal-400 shrink-0" aria-hidden="true" />
+                <span>Chuyển hũ</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Embedded 4-KPI Bento Metric Strip (2x2 mobile, 4-col desktop — clean, unified) */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 pt-1">
+            <div className="rounded-2xl p-3 sm:p-3.5 space-y-1 bg-white/85 dark:bg-white/[0.05] border border-slate-900/[0.07] dark:border-white/[0.09] shadow-xs">
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  Thu nhập
+                </span>
+                <TrendingUp className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+              </div>
+              <p className="text-base sm:text-lg font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400 truncate">
+                {money(kpis.totalIncome, true)}
+              </p>
+              <p className="text-[10.5px] text-[var(--text-muted)] truncate">
+                MT: {money(data.profile.monthlyIncomeGoal, true)}
+              </p>
+            </div>
+
+            <div className="rounded-2xl p-3 sm:p-3.5 space-y-1 bg-white/85 dark:bg-white/[0.05] border border-slate-900/[0.07] dark:border-white/[0.09] shadow-xs">
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  Chi tiêu
+                </span>
+                <TrendingDown className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400 shrink-0" aria-hidden="true" />
+              </div>
+              <p
+                className={`text-base sm:text-lg font-extrabold tabular-nums truncate ${
+                  kpis.totalExpense > kpis.totalIncome
+                    ? "text-rose-600 dark:text-rose-400"
+                    : "text-[var(--text-primary)]"
+                }`}
+              >
+                {money(kpis.totalExpense, true)}
+              </p>
+              <p className="text-[10.5px] text-[var(--text-muted)] truncate">
+                Chiếm <strong className="text-[var(--text-primary)]">{expenseRatio}%</strong> thu
+              </p>
+            </div>
+
+            <div className="rounded-2xl p-3 sm:p-3.5 space-y-1 bg-white/85 dark:bg-white/[0.05] border border-slate-900/[0.07] dark:border-white/[0.09] shadow-xs">
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  Tiết kiệm
+                </span>
+                <ShieldCheck
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    isUnderSaving
+                      ? "text-rose-600 dark:text-rose-400"
+                      : "text-emerald-600 dark:text-emerald-400"
+                  }`}
+                  aria-hidden="true"
+                />
+              </div>
+              <p
+                className={`text-base sm:text-lg font-extrabold tabular-nums truncate ${
+                  isUnderSaving
+                    ? "text-rose-600 dark:text-rose-400"
+                    : "text-emerald-600 dark:text-emerald-400"
+                }`}
+              >
+                {kpis.actualSavingsRate}%{" "}
+                <span className="text-[11px] font-semibold text-[var(--text-muted)]">
+                  /{kpis.targetSavingsPercent}%
+                </span>
+              </p>
+              <p className="text-[10.5px] font-semibold truncate">
+                {isUnderSaving ? (
+                  <span className="text-rose-600 dark:text-rose-400">
+                    Thiếu {money(kpis.savingsGap, true)}
+                  </span>
+                ) : (
+                  <span className="text-emerald-600 dark:text-emerald-400">
+                    Đạt chuẩn
+                  </span>
+                )}
+              </p>
+            </div>
+
+            <div className="rounded-2xl p-3 sm:p-3.5 space-y-1 bg-white/85 dark:bg-white/[0.05] border border-slate-900/[0.07] dark:border-white/[0.09] shadow-xs">
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  An toàn/Ngày
+                </span>
+                <Gauge className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+              </div>
+              <p className="text-base sm:text-lg font-extrabold tabular-nums text-[var(--text-primary)] truncate">
+                {money(kpis.dailySafeToSpend, true)}
+              </p>
+              <p className="text-[10.5px] text-[var(--text-muted)] truncate">
+                {kpis.dailyCutNeeded > 0
+                  ? `Giảm ${money(kpis.dailyCutNeeded, true)}/ngày`
+                  : `${kpis.remainingDays} ngày tới`}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Right (Desktop): Compact Financial Health Pulse Bento Card */}
+        <section
+          aria-label="Điểm sức khỏe tài chính"
+          className="hidden lg:flex lg:col-span-4 surface-card rounded-[28px] p-5 flex-col justify-between gap-4"
+        >
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold tracking-tight">
+                Sức khỏe Tài chính
+              </h2>
+              <span className="h-8 w-8 rounded-xl bg-teal-500/12 text-teal-600 dark:text-teal-400 flex items-center justify-center">
+                <Bot className="h-4.5 w-4.5" aria-hidden="true" />
+              </span>
+            </div>
+
+            <HealthScoreRing
+              score={healthScore.totalScore}
+              grade={healthScore.grade}
+              size={102}
             />
+
+            <div className="space-y-2">
+              {Object.values(healthScore.pillars).map((p) => {
+                const pct = Math.round((p.score / p.max) * 100);
+                return (
+                  <div key={p.label} className="space-y-1">
+                    <div className="flex justify-between text-[11px]">
+                      <span className="text-[var(--text-secondary)] font-medium">
+                        {p.label}
+                      </span>
+                      <span className="font-bold tabular-nums">
+                        {p.score}/{p.max}đ
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-teal-500 to-sky-500 transition-all duration-500"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setTxDefaultType("INCOME");
-              setTxModalOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors duration-200"
+          <Link
+            href="/advisor"
+            className="min-h-[44px] w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-2xl bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-500 hover:to-sky-500 text-white shadow-md shadow-teal-600/25 text-xs font-bold active:scale-[0.98] transition-all"
           >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Thu nhập
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setTxDefaultType("EXPENSE");
-              setTxModalOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors duration-200"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Chi tiêu
-          </button>
-        </div>
+            <Bot className="h-4 w-4" aria-hidden="true" />
+            Hỏi Trợ lý AI ngay
+          </Link>
+        </section>
       </div>
 
-      {/* Quick AI Command Bar */}
+      {/* Row 2: Quick AI Spotlight Command Bar */}
       <QuickAIInput
         categories={data.categories}
         buckets={activeMethod.buckets}
@@ -220,35 +479,40 @@ export default function DashboardPage() {
       {data.dueBills && data.dueBills.length > 0 && (
         <section
           aria-label="Hóa đơn định kỳ sắp đến hạn"
-          className="surface-card rounded-[20px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-amber-500/35 bg-amber-500/[0.04]"
+          className="surface-card rounded-3xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-amber-500/35 bg-amber-500/[0.04]"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <span className="h-9 w-9 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+            <span className="h-10 w-10 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
               <CalendarClock className="h-4.5 w-4.5" aria-hidden="true" />
             </span>
             <div className="min-w-0">
               <p className="text-xs font-bold text-amber-900 dark:text-amber-200">
-                Có {data.dueBills.length} hóa đơn định kỳ sắp đến hạn tháng này
+                Có {data.dueBills.length} hóa đơn định kỳ sắp đến hạn
               </p>
               <p className="text-xs text-[var(--text-secondary)] truncate">
-                {data.dueBills.map((b) => `${b.name} (${formatVND(b.amount)}, ngày ${b.dayOfMonth})`).join(" · ")}
+                {data.dueBills
+                  .map((b) => `${b.name} (${formatCompactVND(b.amount)}, ngày ${b.dayOfMonth})`)
+                  .join(" · ")}
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {data.dueBills.slice(0, 2).map((b) => (
-              <button
-                key={b.id}
-                type="button"
-                onClick={() => handlePayDueBill(b)}
-                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
-              >
-                Ghi nhận {b.name.split(" ")[0]} ({formatVND(b.amount)})
-              </button>
-            ))}
+            {data.dueBills.slice(0, 2).map((b) => {
+              const shortBill = b.name.replace(/^Gói\s+/i, "").split(/[+&]/)[0].trim().slice(0, 14);
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => handlePayDueBill(b)}
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-sm text-xs font-semibold active:scale-95 transition-all"
+                >
+                  Ghi nhận {shortBill} ({formatCompactVND(b.amount)})
+                </button>
+              );
+            })}
             <Link
               href="/planning"
-              className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline px-2"
+              className="min-h-[38px] inline-flex items-center text-xs font-semibold text-teal-700 dark:text-teal-400 hover:underline px-2"
             >
               Xem tất cả
             </Link>
@@ -256,137 +520,26 @@ export default function DashboardPage() {
         </section>
       )}
 
-      {/* 4 Bento KPI Cards */}
-      <section
-        aria-label="Chỉ số tài chính chính"
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
-      >
-        <div className="surface-card surface-card-interactive rounded-[20px] p-5 flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Tổng Thu Nhập
-            </span>
-            <span className="h-9 w-9 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-              <TrendingUp className="h-4.5 w-4.5" aria-hidden="true" />
-            </span>
-          </div>
-          <p className="text-2xl sm:text-[26px] font-bold tabular-nums tracking-tight mt-3 text-emerald-600 dark:text-emerald-400">
-            {formatVND(kpis.totalIncome)}
-          </p>
-          <p className="text-xs text-[var(--text-muted)] mt-1.5 font-medium">
-            Mục tiêu: {formatVND(data.profile.monthlyIncomeGoal)}
-          </p>
-        </div>
-
-        <div className="surface-card surface-card-interactive rounded-[20px] p-5 flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Tổng Chi Tiêu
-            </span>
-            <span className="h-9 w-9 rounded-xl bg-blue-600/12 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-              <TrendingDown className="h-4.5 w-4.5" aria-hidden="true" />
-            </span>
-          </div>
-          <p
-            className={`text-2xl sm:text-[26px] font-bold tabular-nums tracking-tight mt-3 ${
-              kpis.totalExpense > kpis.totalIncome
-                ? "text-rose-600 dark:text-rose-400"
-                : "text-[var(--text-primary)]"
-            }`}
-          >
-            {formatVND(kpis.totalExpense)}
-          </p>
-          <p className="text-xs text-[var(--text-muted)] mt-1.5 font-medium">
-            Chiếm <strong className="text-[var(--text-primary)]">{expenseRatio}%</strong> tổng thu nhập
-          </p>
-        </div>
-
-        <div
-          className={`surface-card surface-card-interactive rounded-[20px] p-5 flex flex-col justify-between ${
-            isUnderSaving ? "border-rose-500/40" : "border-emerald-500/35"
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Tỷ Lệ Tiết Kiệm
-            </span>
-            <span
-              className={`h-9 w-9 rounded-xl flex items-center justify-center ${
-                isUnderSaving
-                  ? "bg-rose-500/12 text-rose-600 dark:text-rose-400"
-                  : "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
-              }`}
-            >
-              <ShieldCheck className="h-4.5 w-4.5" aria-hidden="true" />
-            </span>
-          </div>
-          <div className="flex items-baseline gap-2 mt-3">
-            <p
-              className={`text-2xl sm:text-[26px] font-bold tabular-nums tracking-tight ${
-                isUnderSaving
-                  ? "text-rose-600 dark:text-rose-400"
-                  : "text-emerald-600 dark:text-emerald-400"
-              }`}
-            >
-              {kpis.actualSavingsRate}%
-            </p>
-            <span className="text-xs font-semibold text-[var(--text-muted)]">
-              / mục tiêu {kpis.targetSavingsPercent}%
-            </span>
-          </div>
-          <p className="text-xs mt-1.5 font-semibold">
-            {isUnderSaving ? (
-              <span className="text-rose-600 dark:text-rose-400">
-                Thiếu {formatVND(kpis.savingsGap)} ({formatVND(kpis.netSavings)} ròng)
-              </span>
-            ) : (
-              <span className="text-emerald-600 dark:text-emerald-400">
-                Tiết kiệm ròng: {formatVND(kpis.netSavings)}
-              </span>
-            )}
-          </p>
-        </div>
-
-        <div className="surface-card surface-card-interactive rounded-[20px] p-5 flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Hạn Mức An Toàn / Ngày
-            </span>
-            <span className="h-9 w-9 rounded-xl bg-amber-500/12 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-              <Gauge className="h-4.5 w-4.5" aria-hidden="true" />
-            </span>
-          </div>
-          <p className="text-2xl sm:text-[26px] font-bold tabular-nums tracking-tight mt-3">
-            {formatVND(kpis.dailySafeToSpend)}
-          </p>
-          <p className="text-xs text-[var(--text-muted)] mt-1.5 font-medium">
-            {kpis.dailyCutNeeded > 0
-              ? `Cần giảm ${formatVND(kpis.dailyCutNeeded)}/ngày để đạt ${kpis.targetSavingsPercent}%`
-              : `Cho ${kpis.remainingDays} ngày còn lại`}
-          </p>
-        </div>
-      </section>
-
       {/* Alert Center Banner */}
       {alerts.length > 0 && (
         <section
           aria-label="Trung tâm cảnh báo tài chính"
-          className="surface-card rounded-[20px] p-5 space-y-3.5"
+          className="surface-card rounded-3xl p-4 sm:p-5 space-y-3.5"
         >
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-2.5">
-              <span className="h-8 w-8 rounded-xl bg-rose-500/12 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="h-9 w-9 rounded-2xl bg-rose-500/14 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
                 <AlertTriangle className="h-4 w-4" aria-hidden="true" />
               </span>
-              <div>
+              <div className="min-w-0">
                 <h2 className="text-sm font-bold flex items-center gap-2">
-                  <span>Trung tâm Cảnh báo Thông minh</span>
+                  <span>Cảnh báo Thông minh</span>
                   <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300 tabular-nums">
                     {alerts.length}
                   </span>
                 </h2>
-                <p className="text-xs text-[var(--text-muted)]">
-                  Tự động quét vượt chi, tốc độ đốt tiền &amp; thiếu hụt tiết kiệm
+                <p className="text-[11px] sm:text-xs text-[var(--text-muted)]">
+                  Quét vượt chi, tốc độ đốt tiền &amp; thiếu hụt tiết kiệm
                 </p>
               </div>
             </div>
@@ -394,16 +547,16 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={handleMarkAllRead}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 hover:bg-[var(--bg-hover)] text-xs font-semibold text-[var(--text-secondary)] transition-colors duration-200"
+                className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 hover:bg-[var(--bg-hover)] text-xs font-semibold text-[var(--text-secondary)] active:scale-95 transition-all"
               >
                 <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                Đánh dấu đã đọc
+                Đã đọc
               </button>
             )}
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            {alerts.map((alert) => {
+            {(showAllAlerts ? alerts : alerts.slice(0, 2)).map((alert) => {
               const isCritical =
                 alert.severity === "CRITICAL" || alert.severity === "DANGER";
               const isWarn = alert.severity === "WARNING";
@@ -412,13 +565,13 @@ export default function DashboardPage() {
                 ? "border-rose-500/30 border-l-rose-500 bg-rose-500/[0.06]"
                 : isWarn
                   ? "border-amber-500/30 border-l-amber-500 bg-amber-500/[0.06]"
-                  : "border-blue-500/25 border-l-blue-500 bg-blue-500/[0.05]";
+                  : "border-sky-500/25 border-l-sky-500 bg-sky-500/[0.05]";
 
               const badgeStyle = isCritical
                 ? "bg-rose-600 text-white"
                 : isWarn
                   ? "bg-amber-500 text-zinc-950"
-                  : "bg-blue-600 text-white";
+                  : "bg-sky-600 text-white";
 
               const Icon = isCritical
                 ? AlertOctagon
@@ -429,7 +582,7 @@ export default function DashboardPage() {
               return (
                 <div
                   key={alert.id}
-                  className={`rounded-2xl border border-l-4 p-4 flex items-start gap-3 transition-colors ${cardStyle}`}
+                  className={`rounded-2xl border border-l-4 p-3.5 sm:p-4 flex items-start gap-3 transition-colors ${cardStyle}`}
                 >
                   <Icon
                     className={`h-5 w-5 shrink-0 mt-0.5 ${
@@ -437,7 +590,7 @@ export default function DashboardPage() {
                         ? "text-rose-600 dark:text-rose-400"
                         : isWarn
                           ? "text-amber-600 dark:text-amber-400"
-                          : "text-blue-600 dark:text-blue-400"
+                          : "text-sky-600 dark:text-sky-400"
                     }`}
                     aria-hidden="true"
                   />
@@ -469,40 +622,62 @@ export default function DashboardPage() {
               );
             })}
           </div>
+
+          {alerts.length > 2 && (
+            <button
+              type="button"
+              onClick={() => setShowAllAlerts((v) => !v)}
+              aria-expanded={showAllAlerts}
+              className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/65 hover:bg-[var(--bg-hover)] text-xs font-semibold text-[var(--text-secondary)] active:scale-[0.99] transition-all"
+            >
+              {showAllAlerts ? (
+                <>
+                  <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                  Thu gọn cảnh báo
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                  Xem thêm {alerts.length - 2} cảnh báo khác
+                </>
+              )}
+            </button>
+          )}
         </section>
       )}
 
-      {/* Buckets Bento Grid */}
-      <section aria-label="Các hũ tài chính" className="space-y-3.5">
+      {/* Row 3: Buckets Bento Grid — Horizontal Snap Carousel on Mobile, Bento Grid on Desktop */}
+      <section aria-label="Các hũ tài chính" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold tracking-tight">
+            <h2 className="text-sm sm:text-base font-bold tracking-tight">
               Các Hũ Tài Chính ({activeMethod.name})
             </h2>
-            <p className="text-xs text-[var(--text-muted)]">
-              Tự động cập nhật số dư khả dụng khi thu nhập được phân bổ hoặc chi tiêu phát sinh
+            <p className="text-[11px] sm:text-xs text-[var(--text-muted)]">
+              <span className="md:hidden">Vuốt ngang xem từng hũ · </span>
+              Tự động cập nhật số dư khi thu/chi phát sinh
             </p>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setTransferOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] text-xs font-semibold transition-colors duration-200"
+              className="min-h-[38px] inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] text-xs font-semibold active:scale-95 transition-all"
             >
-              <ArrowLeftRight className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-              Chuyển tiền giữa các hũ
+              <ArrowLeftRight className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+              Chuyển hũ
             </button>
             <Link
               href="/allocation"
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-500/10 transition-colors duration-200"
+              className="min-h-[38px] inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold text-teal-700 dark:text-teal-400 hover:bg-teal-500/10 transition-colors"
             >
-              Đổi phương pháp
+              Đổi PP
               <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="flex md:grid md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4 overflow-x-auto md:overflow-visible snap-x snap-mandatory no-scrollbar -mx-3.5 px-3.5 md:mx-0 md:px-0 pb-1">
           {activeMethod.buckets.map((bucket) => {
             const remaining = bucket.allocatedAmount - bucket.spentAmount;
             const pctUsed =
@@ -514,7 +689,7 @@ export default function DashboardPage() {
             const isWarn = !isSav && pctUsed >= 80 && pctUsed < 100;
 
             const barColor = isSav
-              ? "#10B981"
+              ? "#0D9488"
               : isOver
                 ? "#E11D48"
                 : isWarn
@@ -524,9 +699,9 @@ export default function DashboardPage() {
             return (
               <div
                 key={bucket.id}
-                className={`surface-card surface-card-interactive rounded-[20px] p-4.5 space-y-3.5 ${
+                className={`min-w-[82vw] sm:min-w-[300px] md:min-w-0 snap-start surface-card surface-card-interactive rounded-3xl p-4 sm:p-5 space-y-3.5 ${
                   isOver
-                    ? "border-rose-500/50"
+                    ? "border-rose-500/45"
                     : isWarn
                       ? "border-amber-500/45"
                       : ""
@@ -538,17 +713,19 @@ export default function DashboardPage() {
                       name={bucket.icon}
                       color={bucket.color}
                       size={18}
-                      className="h-10 w-10"
+                      className="h-10 w-10 rounded-2xl"
                     />
                     <div className="min-w-0">
-                      <h3 className="text-sm font-bold leading-snug">{bucket.name}</h3>
+                      <h3 className="text-sm font-bold leading-snug truncate">
+                        {bucket.name}
+                      </h3>
                       <p className="text-xs text-[var(--text-muted)]">
                         Tỷ trọng: <strong className="tabular-nums">{bucket.percentage}%</strong>
                       </p>
                     </div>
                   </div>
                   <span
-                    className={`px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums shrink-0 ${
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${
                       isOver
                         ? "bg-rose-500/15 text-rose-700 dark:text-rose-300"
                         : isWarn
@@ -559,15 +736,15 @@ export default function DashboardPage() {
                     }`}
                   >
                     {isSav
-                      ? `Giữ ${formatVND(Math.max(0, remaining))}`
-                      : `Đã dùng ${pctUsed}%`}
+                      ? `Giữ ${money(Math.max(0, remaining), true)}`
+                      : `Dùng ${pctUsed}%`}
                   </span>
                 </div>
 
-                {/* Progress Bar */}
+                {/* Sleek Progress Bar */}
                 <div className="h-2.5 w-full rounded-full bg-[var(--bg-subtle)] overflow-hidden">
                   <div
-                    className="h-full rounded-full transition-all duration-300"
+                    className="h-full rounded-full transition-all duration-500"
                     style={{
                       width: `${isSav ? (bucket.allocatedAmount > 0 ? 100 : 0) : Math.min(100, pctUsed)}%`,
                       backgroundColor: barColor,
@@ -577,25 +754,25 @@ export default function DashboardPage() {
 
                 <div className="flex items-center justify-between text-xs tabular-nums">
                   <span className="text-[var(--text-muted)]">
-                    Đã chi:{" "}
+                    Chi:{" "}
                     <strong className="text-[var(--text-primary)]">
-                      {formatVND(bucket.spentAmount)}
+                      {money(bucket.spentAmount, true)}
                     </strong>
                   </span>
                   <span className="text-[var(--text-muted)]">
                     Hạn mức:{" "}
                     <strong className="text-[var(--text-primary)]">
-                      {formatVND(bucket.allocatedAmount)}
+                      {money(bucket.allocatedAmount, true)}
                     </strong>
                   </span>
                 </div>
 
                 <div className="pt-2.5 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs">
                   <span className="text-[var(--text-muted)] font-medium">
-                    {remaining < 0 ? "Vượt chi" : "Khả dụng còn lại"}
+                    {remaining < 0 ? "Vượt chi" : "Khả dụng"}
                   </span>
                   <span
-                    className={`font-bold tabular-nums ${
+                    className={`font-extrabold tabular-nums ${
                       remaining < 0
                         ? "text-rose-600 dark:text-rose-400"
                         : isSav
@@ -603,9 +780,8 @@ export default function DashboardPage() {
                           : "text-[var(--text-primary)]"
                     }`}
                   >
-                    {remaining < 0
-                      ? `-${formatVND(Math.abs(remaining))}`
-                      : formatVND(remaining)}
+                    {remaining < 0 && !hideBalances ? "-" : ""}
+                    {money(Math.abs(remaining))}
                   </span>
                 </div>
               </div>
@@ -614,27 +790,27 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      {/* Interactive Charts */}
+      {/* Row 4: Interactive Gradient Charts */}
       <DashboardCharts
         monthlyTrend={data.monthlyTrend}
         categoryBreakdown={data.categoryBreakdown}
       />
 
-      {/* Bottom Row: Recent Transactions & Financial Health Score Ring */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <section className="lg:col-span-7 surface-card rounded-[20px] p-5">
-          <div className="flex items-center justify-between mb-4">
+      {/* Row 5: Recent Transactions (Full Width on Desktop, Paired with Health Card on Mobile) */}
+      <div className="grid grid-cols-1 gap-4 sm:gap-5">
+        <section className="surface-card rounded-3xl p-4 sm:p-5">
+          <div className="flex items-center justify-between mb-3.5 sm:mb-4">
             <div>
-              <h2 className="text-base font-bold tracking-tight">
+              <h2 className="text-sm sm:text-base font-bold tracking-tight">
                 Giao dịch gần đây
               </h2>
-              <p className="text-xs text-[var(--text-muted)]">
-                8 giao dịch mới nhất trong tháng {monthKey}
+              <p className="text-[11px] sm:text-xs text-[var(--text-muted)]">
+                8 giao dịch mới nhất tháng {monthKey}
               </p>
             </div>
             <Link
               href="/transactions"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+              className="min-h-[38px] inline-flex items-center gap-1 text-xs font-semibold text-teal-700 dark:text-teal-400 hover:underline px-2"
             >
               Xem tất cả
               <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -650,24 +826,24 @@ export default function DashboardPage() {
               {data.recentTransactions.map((tx) => (
                 <li
                   key={tx.id}
-                  className="py-3 flex items-center justify-between gap-3"
+                  className="py-3 flex items-center justify-between gap-3 rounded-xl px-1.5 -mx-1.5 hover:bg-[var(--bg-subtle)]/45 transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <IconBadge
                       name={tx.category?.icon ?? "Wallet"}
                       color={
                         tx.type === "INCOME"
-                          ? "#10B981"
+                          ? "#059669"
                           : tx.category?.color ?? "#64748B"
                       }
                       size={16}
-                      className="h-9 w-9"
+                      className="h-10 w-10 rounded-2xl"
                     />
                     <div className="min-w-0">
                       <p className="text-sm font-semibold truncate">
                         {tx.description}
                       </p>
-                      <p className="text-xs text-[var(--text-muted)] truncate">
+                      <p className="text-[11px] sm:text-xs text-[var(--text-muted)] truncate">
                         {new Date(tx.date).toLocaleDateString("vi-VN")} ·{" "}
                         {tx.category?.name ??
                           (tx.type === "TRANSFER" ? "Chuyển quỹ" : "Khác")}{" "}
@@ -680,16 +856,12 @@ export default function DashboardPage() {
                       tx.type === "INCOME"
                         ? "text-emerald-600 dark:text-emerald-400"
                         : tx.type === "TRANSFER"
-                          ? "text-blue-600 dark:text-blue-400"
+                          ? "text-sky-600 dark:text-sky-400"
                           : "text-rose-600 dark:text-rose-400"
                     }`}
                   >
-                    {tx.type === "INCOME"
-                      ? "+"
-                      : tx.type === "EXPENSE"
-                        ? "-"
-                        : ""}
-                    {formatVND(tx.amount)}
+                    {!hideBalances && (tx.type === "INCOME" ? "+" : tx.type === "EXPENSE" ? "-" : "")}
+                    {money(tx.amount)}
                   </span>
                 </li>
               ))}
@@ -697,17 +869,16 @@ export default function DashboardPage() {
           )}
         </section>
 
-        {/* Financial Health Score Card with Radial Gauge */}
-        <section className="lg:col-span-5 surface-card rounded-[20px] p-5 flex flex-col justify-between space-y-4">
+        {/* Mobile-Only Health Score Card (Desktop already shows it in top Bento Row 1!) */}
+        <section className="lg:hidden surface-card rounded-3xl p-4 sm:p-5 flex flex-col justify-between space-y-4">
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold tracking-tight">
+              <h2 className="text-sm sm:text-base font-bold tracking-tight">
                 Điểm Sức khỏe Tài chính
               </h2>
-              <Bot
-                className="h-5 w-5 text-blue-600 dark:text-blue-400"
-                aria-hidden="true"
-              />
+              <span className="h-8 w-8 rounded-xl bg-teal-500/12 text-teal-600 dark:text-teal-400 flex items-center justify-center">
+                <Bot className="h-4.5 w-4.5" aria-hidden="true" />
+              </span>
             </div>
 
             <HealthScoreRing
@@ -728,9 +899,9 @@ export default function DashboardPage() {
                         {p.score}/{p.max}đ
                       </span>
                     </div>
-                    <div className="h-1.5 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
+                    <div className="h-2 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-blue-600 transition-all duration-300"
+                        className="h-full rounded-full bg-gradient-to-r from-teal-500 to-sky-500 transition-all duration-500"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -741,7 +912,7 @@ export default function DashboardPage() {
           </div>
 
           {healthScore.optimizationSuggestion && (
-            <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 text-xs text-amber-900 dark:text-amber-200 leading-relaxed flex items-start gap-2">
+            <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-3.5 text-xs text-amber-900 dark:text-amber-200 leading-relaxed flex items-start gap-2">
               <Lightbulb
                 className="h-4 w-4 text-amber-500 shrink-0 mt-0.5"
                 aria-hidden="true"
@@ -752,13 +923,27 @@ export default function DashboardPage() {
 
           <Link
             href="/advisor"
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition-colors duration-200"
+            className="min-h-[48px] w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-500 hover:to-sky-500 text-white shadow-md shadow-teal-600/25 text-sm font-semibold active:scale-[0.98] transition-all"
           >
             <Bot className="h-4 w-4" aria-hidden="true" />
             Hỏi Trợ lý AI ngay
           </Link>
         </section>
       </div>
+
+      {/* Mobile Floating Quick-Add FAB */}
+      <button
+        type="button"
+        onClick={() => {
+          setTxDefaultType("EXPENSE");
+          setTxModalOpen(true);
+        }}
+        aria-label="Ghi nhanh giao dịch mới"
+        style={{ bottom: "calc(5.25rem + env(safe-area-inset-bottom, 0px))" }}
+        className="md:hidden fixed right-4 z-20 h-14 w-14 rounded-2xl bg-gradient-to-r from-teal-600 to-sky-600 text-white shadow-lg shadow-teal-600/35 flex items-center justify-center active:scale-95 transition-transform"
+      >
+        <Plus className="h-6 w-6 stroke-[2.5]" aria-hidden="true" />
+      </button>
 
       {/* Modals */}
       <TransactionModal
