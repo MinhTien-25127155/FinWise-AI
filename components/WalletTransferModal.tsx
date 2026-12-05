@@ -21,8 +21,8 @@ function WalletTransferForm({
   onClose,
   onTransferred,
 }: Omit<WalletTransferModalProps, "open">) {
-  const [fromPM, setFromPM] = useState(wallets[0]?.paymentMethod ?? "BANK_TRANSFER");
-  const [toPM, setToPM] = useState(wallets[1]?.paymentMethod ?? "CASH");
+  const [fromWalletId, setFromWalletId] = useState(wallets[0]?.id ?? "");
+  const [toWalletId, setToWalletId] = useState(wallets[1]?.id ?? wallets[0]?.id ?? "");
   const [amountInput, setAmountInput] = useState("");
   const [description, setDescription] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -31,14 +31,14 @@ function WalletTransferForm({
   const parsedAmount = parseVietnameseAmount(amountInput) ?? 0;
 
   const swapWallets = () => {
-    setFromPM(toPM);
-    setToPM(fromPM);
+    setFromWalletId(toWalletId);
+    setToWalletId(fromWalletId);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (fromPM === toPM) {
+    if (!fromWalletId || !toWalletId || fromWalletId === toWalletId) {
       setError("Vui lòng chọn 2 ví khác nhau.");
       return;
     }
@@ -47,14 +47,19 @@ function WalletTransferForm({
       return;
     }
 
+    const fromWallet = wallets.find((w) => w.id === fromWalletId);
+    const toWallet = wallets.find((w) => w.id === toWalletId);
+
     setSubmitting(true);
     try {
       const res = await fetch("/api/wallets/transfer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          fromPaymentMethod: fromPM,
-          toPaymentMethod: toPM,
+          fromWalletId,
+          toWalletId,
+          fromPaymentMethod: fromWallet?.paymentMethod,
+          toPaymentMethod: toWallet?.paymentMethod,
           amount: parsedAmount,
           description: description.trim() || undefined,
         }),
@@ -82,13 +87,13 @@ function WalletTransferForm({
           </label>
           <select
             id="wt-from"
-            name="fromPaymentMethod"
-            value={fromPM}
-            onChange={(e) => setFromPM(e.target.value)}
+            name="fromWalletId"
+            value={fromWalletId}
+            onChange={(e) => setFromWalletId(e.target.value)}
             className="w-full min-h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm font-medium"
           >
             {wallets.map((w) => (
-              <option key={w.id} value={w.paymentMethod}>
+              <option key={w.id} value={w.id}>
                 {w.name} ({formatVND(w.currentBalance)})
               </option>
             ))}
@@ -110,13 +115,13 @@ function WalletTransferForm({
           </label>
           <select
             id="wt-to"
-            name="toPaymentMethod"
-            value={toPM}
-            onChange={(e) => setToPM(e.target.value)}
+            name="toWalletId"
+            value={toWalletId}
+            onChange={(e) => setToWalletId(e.target.value)}
             className="w-full min-h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm font-medium"
           >
             {wallets.map((w) => (
-              <option key={w.id} value={w.paymentMethod}>
+              <option key={w.id} value={w.id}>
                 {w.name} ({formatVND(w.currentBalance)})
               </option>
             ))}

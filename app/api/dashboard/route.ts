@@ -4,7 +4,7 @@ import { getActiveUserId } from "@/lib/auth";
 import { recalculateMonthFinance } from "@/lib/finance-sync";
 import { ensureSystemMethodsAndCategories, seedDatabase } from "@/lib/seed-service";
 import { computeWalletBalances } from "@/lib/wallet-service";
-import { getMonthBounds, getMonthKey } from "@/lib/format";
+import { getMonthBounds, getMonthKey, getVietnamDateParts } from "@/lib/format";
 
 export async function GET(request: NextRequest) {
   try {
@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
     const monthKey = searchParams.get("month") || getMonthKey();
 
     const sync = await recalculateMonthFinance(monthKey, userId);
-    const [categories, methods, upcomingBills, wallets] = await Promise.all([
+    const [categories, methods, upcomingBills, activeDebts, wallets] = await Promise.all([
       prisma.category.findMany({
         where: { userId },
         orderBy: [{ type: "asc" }, { name: "asc" }],
@@ -36,47 +36,74 @@ export async function GET(request: NextRequest) {
         where: { userId, isActive: true },
         orderBy: { dayOfMonth: "asc" },
       }),
+      prisma.debtRecord.findMany({
+        where: { userId, status: "ACTIVE" },
+        orderBy: { createdAt: "desc" },
+      }),
       computeWalletBalances(userId, monthKey),
     ]);
 
     const currentMonthKey = getMonthKey();
-    const todayDay = new Date().getDate();
+    const todayDay = getVietnamDateParts().day;
     const dueBills = upcomingBills
       .filter((b) => b.lastPaidMonth !== currentMonthKey && b.dayOfMonth - todayDay <= 10)
       .slice(0, 4);
 
-    // Build 4-month trend chart data ending at monthKey
-    const [year, month] = monthKey.split("-").map(Number);
-    const monthlyTrend: Array<{
-      month: string;
-      label: string;
-      income: number;
-      expense: number;
-      savings: number;
-    }> = [];
+    const dueCards = activeDebts
+      .filter((d) => {
+        const dueSoon =
+          d.dueDay != null && d.dueDay - todayDay >= -2 && d.dueDay - todayDay <= 7;
+        const stmtSoon =
+          d.statementDay != null &&
+          d.statementDay - todayDay >= 0 &&
+          d.statementDay - todayDay <= 5;
+        return dueSoon || stmtSoon;
+      })
+      .slice(0, 4);
 
+    // Build 4-month trend chart data in a single DB query
+    const [year, month] = monthKey.split("-").map(Number);
+    const trendMonths: Array<{ month: string; label: string }> = [];
     for (let offset = 3; offset >= 0; offset--) {
-      const d = new Date(year, month - 1 - offset, 1);
-      const mKey = getMonthKey(d);
-      const { start, end } = getMonthBounds(mKey);
-      const txs = await prisma.transaction.findMany({
-        where: { userId, date: { gte: start, lte: end } },
-        select: { amount: true, type: true },
-      });
-      const inc = txs
-        .filter((t) => t.type === "INCOME")
-        .reduce((s, t) => s + t.amount, 0);
-      const exp = txs
-        .filter((t) => t.type === "EXPENSE")
-        .reduce((s, t) => s + t.amount, 0);
-      monthlyTrend.push({
+      const d = new Date(Date.UTC(year, month - 1 - offset, 1));
+      const mKey = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+      trendMonths.push({
         month: mKey,
-        label: `T${d.getMonth() + 1}/${String(d.getFullYear()).slice(-2)}`,
-        income: inc,
-        expense: exp,
-        savings: Math.max(0, inc - exp),
+        label: `T${d.getUTCMonth() + 1}/${String(d.getUTCFullYear()).slice(-2)}`,
       });
     }
+
+    const spanStart = getMonthBounds(trendMonths[0].month).start;
+    const spanEnd = getMonthBounds(trendMonths[trendMonths.length - 1].month).end;
+    const trendTxs = await prisma.transaction.findMany({
+      where: {
+        userId,
+        type: { in: ["INCOME", "EXPENSE"] },
+        date: { gte: spanStart, lte: spanEnd },
+      },
+      select: { amount: true, type: true, date: true },
+    });
+
+    const trendMap = new Map<string, { income: number; expense: number }>();
+    for (const tm of trendMonths) trendMap.set(tm.month, { income: 0, expense: 0 });
+    for (const tx of trendTxs) {
+      const mk = getMonthKey(tx.date);
+      const bucket = trendMap.get(mk);
+      if (!bucket) continue;
+      if (tx.type === "INCOME") bucket.income += tx.amount;
+      else if (tx.type === "EXPENSE") bucket.expense += tx.amount;
+    }
+
+    const monthlyTrend = trendMonths.map((tm) => {
+      const agg = trendMap.get(tm.month) ?? { income: 0, expense: 0 };
+      return {
+        month: tm.month,
+        label: tm.label,
+        income: agg.income,
+        expense: agg.expense,
+        savings: Math.max(0, agg.income - agg.expense),
+      };
+    });
 
     const catTotalsMap = new Map<
       string,
@@ -114,6 +141,7 @@ export async function GET(request: NextRequest) {
       methods,
       categories,
       dueBills,
+      dueCards,
       wallets,
       kpis: {
         totalIncome: sync.totalIncome,

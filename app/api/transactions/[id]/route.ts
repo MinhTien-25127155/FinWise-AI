@@ -54,6 +54,7 @@ export async function PATCH(
             ? normalizeTagsString(body.tags)
             : existing.tags,
         paymentMethod: body.paymentMethod ?? existing.paymentMethod,
+        walletId: body.walletId !== undefined ? body.walletId : existing.walletId,
         date: newDate,
         categoryId:
           body.categoryId !== undefined ? body.categoryId : existing.categoryId,

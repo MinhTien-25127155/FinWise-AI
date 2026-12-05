@@ -1,6 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
-import { formatVND, parseVietnameseAmount } from "./format";
+import { formatVND, getVietnamDateString, parseVietnameseAmount } from "./format";
 import { parseVietnameseReceiptText, runLocalReceiptOCR } from "./receipt-ocr";
+import { decryptSecret } from "./auth";
 
 export interface CategoryOption {
   id: string;
@@ -319,7 +320,7 @@ export function parseVietnameseTransactionsLocal(
   buckets: BucketOption[]
 ): ParsedTransactionDraft[] {
   const clauses = splitVietnameseClauses(input);
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = getVietnamDateString();
   const drafts: ParsedTransactionDraft[] = [];
 
   for (const clause of clauses) {
@@ -412,7 +413,8 @@ export function parseVietnameseTransactionsLocal(
 }
 
 function resolveApiKey(overrideKey?: string | null): string | null {
-  const key = (overrideKey ?? process.env.GEMINI_API_KEY ?? "").trim();
+  const decrypted = decryptSecret(overrideKey);
+  const key = (decrypted ?? process.env.GEMINI_API_KEY ?? "").trim();
   return key.length > 10 ? key : null;
 }
 
@@ -460,7 +462,7 @@ Quy tắc:
       throw new Error("Empty Gemini parse");
     }
 
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = getVietnamDateString();
     const items: ParsedTransactionDraft[] = parsed
       .filter((x) => Number(x.amount) > 0)
       .map((x) => {
@@ -514,7 +516,7 @@ export async function scanReceiptWithAI(
   ocrText?: string;
 }> {
   const key = resolveApiKey(apiKey);
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = getVietnamDateString();
 
   if (key && imageBase64) {
     try {
@@ -658,22 +660,42 @@ export interface AdvisorFinancialContext {
   alerts: Array<{ severity: string; title: string; message: string }>;
 }
 
+export interface ChatHistoryTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
 export async function adviseWithAI(
   question: string,
   ctx: AdvisorFinancialContext,
-  apiKey?: string | null
+  apiKey?: string | null,
+  history: ChatHistoryTurn[] = []
 ): Promise<{ reply: string; mode: "GEMINI" | "LOCAL_FALLBACK" }> {
   const key = resolveApiKey(apiKey);
   if (key) {
     try {
       const ai = new GoogleGenAI({ apiKey: key });
       const systemInstruction = `Bạn là Cố vấn Tài chính Cá nhân FinWise AI cho người dùng Việt Nam.
-Dựa trên dữ liệu tài chính thực tế tháng ${ctx.monthKey} dưới đây, hãy trả lời ngắn gọn, súc tích, có số liệu cụ thể bằng VNĐ và đề xuất hành động thực tế:
+Dựa trên dữ liệu tài chính thực tế tháng ${ctx.monthKey} dưới đây, hãy trả lời ngắn gọn, súc tích, có số liệu cụ thể bằng VNĐ và đề xuất hành động thực tế. Giữ mạch hội thoại tự nhiên với các câu hỏi trước đó nếu có:
 ${JSON.stringify(ctx, null, 2)}`;
+
+      const recentTurns = history
+        .slice(-10)
+        .filter((m) => m.content?.trim())
+        .map((m) => ({
+          role: m.role === "assistant" ? ("model" as const) : ("user" as const),
+          parts: [{ text: m.content.trim() }],
+        }));
+
+      const contents = [
+        ...recentTurns,
+        { role: "user" as const, parts: [{ text: question }] },
+      ];
 
       const response = await ai.models.generateContent({
         model: "gemini-2.5-flash",
-        contents: `${systemInstruction}\n\nCâu hỏi người dùng: ${question}`,
+        contents,
+        config: { systemInstruction },
       });
 
       const text = response.text?.trim();

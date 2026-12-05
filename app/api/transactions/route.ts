@@ -5,7 +5,12 @@ import { recalculateMonthFinance, getOrCreateProfile } from "@/lib/finance-sync"
 import { calculateAllocation, resolveBucketForCategory } from "@/lib/allocation-engine";
 import { learnRuleFromTransaction } from "@/lib/category-learner";
 import { normalizeTagsString } from "@/lib/insights-engine";
-import { getMonthBounds, getMonthKey } from "@/lib/format";
+import {
+  getMonthBounds,
+  getMonthKey,
+  getVietnamDayBounds,
+  getVietnamWeekBounds,
+} from "@/lib/format";
 
 export async function GET(request: NextRequest) {
   try {
@@ -19,25 +24,26 @@ export async function GET(request: NextRequest) {
     const categoryId = searchParams.get("categoryId");
     const bucketId = searchParams.get("bucketId");
     const paymentMethod = searchParams.get("paymentMethod");
+    const walletId = searchParams.get("walletId");
     const tag = searchParams.get("tag")?.trim().toLowerCase().replace(/^#+/, "");
     const search = searchParams.get("search")?.trim();
+    const limitParam = searchParams.get("limit");
+    const offsetParam = searchParams.get("offset");
+    const limit = limitParam ? Math.min(200, Math.max(1, Number(limitParam) || 50)) : undefined;
+    const offset = offsetParam ? Math.max(0, Number(offsetParam) || 0) : 0;
 
     const where: Record<string, unknown> = { userId };
 
-    const now = new Date();
     if (range === "today") {
-      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-      const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+      const { start, end } = getVietnamDayBounds();
       where.date = { gte: start, lte: end };
     } else if (range === "week") {
-      const dayOfWeek = (now.getDay() + 6) % 7; // Monday = 0
-      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayOfWeek, 0, 0, 0, 0);
-      const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+      const { start, end } = getVietnamWeekBounds();
       where.date = { gte: start, lte: end };
     } else if (range === "custom" && (from || to)) {
       const dateFilter: Record<string, Date> = {};
-      if (from) dateFilter.gte = new Date(`${from}T00:00:00`);
-      if (to) dateFilter.lte = new Date(`${to}T23:59:59.999`);
+      if (from) dateFilter.gte = new Date(`${from}T00:00:00.000+07:00`);
+      if (to) dateFilter.lte = new Date(`${to}T23:59:59.999+07:00`);
       where.date = dateFilter;
     } else if (range === "month") {
       const { start, end } = getMonthBounds(monthKey);
@@ -47,7 +53,14 @@ export async function GET(request: NextRequest) {
     if (type && type !== "ALL") where.type = type;
     if (categoryId && categoryId !== "ALL") where.categoryId = categoryId;
     if (bucketId && bucketId !== "ALL") where.bucketId = bucketId;
-    if (paymentMethod && paymentMethod !== "ALL") {
+    if (walletId && walletId !== "ALL") {
+      where.AND = [
+        ...(Array.isArray(where.AND) ? (where.AND as unknown[]) : []),
+        {
+          OR: [{ walletId }, { toWalletId: walletId }],
+        },
+      ];
+    } else if (paymentMethod && paymentMethod !== "ALL") {
       where.AND = [
         ...(Array.isArray(where.AND) ? (where.AND as unknown[]) : []),
         {
@@ -67,18 +80,27 @@ export async function GET(request: NextRequest) {
       ];
     }
 
-    const transactions = await prisma.transaction.findMany({
-      where,
-      include: {
-        category: true,
-        bucket: true,
-        toBucket: true,
-        allocations: { include: { bucket: true } },
-      },
-      orderBy: [{ date: "desc" }, { createdAt: "desc" }],
-    });
+    const [transactions, total] = await Promise.all([
+      prisma.transaction.findMany({
+        where,
+        include: {
+          category: true,
+          bucket: true,
+          toBucket: true,
+          allocations: { include: { bucket: true } },
+        },
+        orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+        ...(limit !== undefined ? { take: limit, skip: offset } : {}),
+      }),
+      limit !== undefined ? prisma.transaction.count({ where }) : Promise.resolve(-1),
+    ]);
 
-    return NextResponse.json({ transactions });
+    const resolvedTotal = total >= 0 ? total : transactions.length;
+    return NextResponse.json({
+      transactions,
+      total: resolvedTotal,
+      hasMore: limit !== undefined ? offset + transactions.length < resolvedTotal : false,
+    });
   } catch (error) {
     console.error("GET /api/transactions error:", error);
     return NextResponse.json(
@@ -95,6 +117,8 @@ interface IncomingTxPayload {
   note?: string | null;
   paymentMethod?: string;
   toPaymentMethod?: string | null;
+  walletId?: string | null;
+  toWalletId?: string | null;
   tags?: string | null;
   date?: string;
   categoryId?: string | null;
@@ -186,6 +210,7 @@ export async function POST(request: NextRequest) {
             description: item.description?.trim() || "Thu nhập mới",
             note: item.note ?? null,
             paymentMethod: item.paymentMethod || "BANK_TRANSFER",
+            walletId: item.walletId ?? null,
             tags: cleanTags,
             date: txDate,
             categoryId: category?.id ?? null,
@@ -216,6 +241,7 @@ export async function POST(request: NextRequest) {
             description: item.description?.trim() || "Chi tiêu mới",
             note: item.note ?? null,
             paymentMethod: item.paymentMethod || "BANK_TRANSFER",
+            walletId: item.walletId ?? null,
             tags: cleanTags,
             date: txDate,
             categoryId: category?.id ?? null,
@@ -267,6 +293,8 @@ export async function POST(request: NextRequest) {
             description: item.description?.trim() || "Chuyển tiền giữa các hũ",
             note: item.note ?? null,
             paymentMethod: item.paymentMethod || "BANK_TRANSFER",
+            walletId: item.walletId ?? null,
+            toWalletId: item.toWalletId ?? null,
             tags: cleanTags,
             date: txDate,
             bucketId: item.bucketId ?? null,
@@ -302,6 +330,94 @@ export async function POST(request: NextRequest) {
     console.error("POST /api/transactions error:", error);
     return NextResponse.json(
       { error: "Không thể lưu giao dịch." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const userId = await getActiveUserId();
+    const body = await request.json();
+    const ids: string[] = Array.isArray(body.ids)
+      ? body.ids.map((x: unknown) => String(x)).filter(Boolean)
+      : [];
+    if (ids.length === 0) {
+      return NextResponse.json({ error: "Chưa chọn giao dịch nào." }, { status: 400 });
+    }
+
+    const targets = await prisma.transaction.findMany({
+      where: { id: { in: ids }, userId },
+      select: { id: true, date: true },
+    });
+    if (targets.length === 0) {
+      return NextResponse.json({ error: "Không tìm thấy giao dịch phù hợp." }, { status: 404 });
+    }
+
+    const data: Record<string, unknown> = {};
+    if (body.categoryId !== undefined) data.categoryId = body.categoryId || null;
+    if (body.bucketId !== undefined) data.bucketId = body.bucketId || null;
+    if (body.paymentMethod !== undefined) data.paymentMethod = String(body.paymentMethod);
+    if (body.walletId !== undefined) data.walletId = body.walletId || null;
+
+    if (Object.keys(data).length === 0) {
+      return NextResponse.json({ error: "Không có trường nào để cập nhật." }, { status: 400 });
+    }
+
+    await prisma.transaction.updateMany({
+      where: { id: { in: targets.map((t) => t.id) }, userId },
+      data,
+    });
+
+    const months = new Set(targets.map((t) => getMonthKey(t.date)));
+    for (const m of months) {
+      await recalculateMonthFinance(m, userId);
+    }
+
+    return NextResponse.json({ updatedCount: targets.length });
+  } catch (error) {
+    console.error("PATCH /api/transactions bulk error:", error);
+    return NextResponse.json(
+      { error: "Không thể cập nhật hàng loạt." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const userId = await getActiveUserId();
+    const body = await request.json().catch(() => ({}));
+    const ids: string[] = Array.isArray(body.ids)
+      ? body.ids.map((x: unknown) => String(x)).filter(Boolean)
+      : [];
+    if (ids.length === 0) {
+      return NextResponse.json({ error: "Chưa chọn giao dịch để xóa." }, { status: 400 });
+    }
+
+    const targets = await prisma.transaction.findMany({
+      where: { id: { in: ids }, userId },
+      select: { id: true, date: true },
+    });
+    if (targets.length === 0) {
+      return NextResponse.json({ deletedCount: 0 });
+    }
+
+    await prisma.transaction.deleteMany({
+      where: { id: { in: targets.map((t) => t.id) }, userId },
+    });
+
+    const months = new Set(targets.map((t) => getMonthKey(t.date)));
+    months.add(getMonthKey());
+    for (const m of months) {
+      await recalculateMonthFinance(m, userId);
+    }
+
+    return NextResponse.json({ deletedCount: targets.length });
+  } catch (error) {
+    console.error("DELETE /api/transactions bulk error:", error);
+    return NextResponse.json(
+      { error: "Không thể xóa hàng loạt giao dịch." },
       { status: 500 }
     );
   }

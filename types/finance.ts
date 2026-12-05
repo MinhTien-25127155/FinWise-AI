@@ -48,6 +48,8 @@ export interface TransactionDTO {
   note: string | null;
   paymentMethod: string;
   toPaymentMethod?: string | null;
+  walletId?: string | null;
+  toWalletId?: string | null;
   tags?: string | null;
   date: string;
   categoryId: string | null;
@@ -142,6 +144,15 @@ export interface DashboardPayload {
     amount: number;
     type: string;
     dayOfMonth: number;
+  }>;
+  dueCards?: Array<{
+    id: string;
+    title: string;
+    counterparty: string | null;
+    remainingAmount: number;
+    statementDay: number | null;
+    dueDay: number | null;
+    kind: string;
   }>;
   kpis: {
     totalIncome: number;

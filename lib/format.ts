@@ -76,22 +76,76 @@ export function parseVietnameseAmount(raw: string): number | null {
   return null;
 }
 
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+/**
+ * Computes calendar date parts in Vietnam time (Asia/Ho_Chi_Minh, UTC+7),
+ * independent of the host server's timezone (e.g. UTC on Vercel).
+ */
+export function getVietnamDateParts(date: Date = new Date()): {
+  year: number;
+  month: number; // 1-12
+  day: number; // 1-31
+  dayOfWeek: number; // 0 = Sun, 1 = Mon, ... 6 = Sat
+} {
+  const shifted = new Date(date.getTime() + VN_OFFSET_MS);
+  return {
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth() + 1,
+    day: shifted.getUTCDate(),
+    dayOfWeek: shifted.getUTCDay(),
+  };
+}
+
+export function getVietnamDateString(date: Date = new Date()): string {
+  const { year, month, day } = getVietnamDateParts(date);
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+export function getVietnamDayBounds(date: Date = new Date()): {
+  start: Date;
+  end: Date;
+} {
+  const dateStr = getVietnamDateString(date);
+  return {
+    start: new Date(`${dateStr}T00:00:00.000+07:00`),
+    end: new Date(`${dateStr}T23:59:59.999+07:00`),
+  };
+}
+
+export function getVietnamWeekBounds(date: Date = new Date()): {
+  start: Date;
+  end: Date;
+} {
+  const { year, month, day, dayOfWeek } = getVietnamDateParts(date);
+  const offsetToMonday = (dayOfWeek + 6) % 7;
+  const mondayUtc = new Date(Date.UTC(year, month - 1, day - offsetToMonday));
+  const startStr = `${mondayUtc.getUTCFullYear()}-${String(mondayUtc.getUTCMonth() + 1).padStart(2, "0")}-${String(mondayUtc.getUTCDate()).padStart(2, "0")}`;
+  const endStr = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  return {
+    start: new Date(`${startStr}T00:00:00.000+07:00`),
+    end: new Date(`${endStr}T23:59:59.999+07:00`),
+  };
+}
+
 export function getMonthKey(date: Date = new Date()): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  return `${year}-${month}`;
+  const { year, month } = getVietnamDateParts(date);
+  return `${year}-${String(month).padStart(2, "0")}`;
 }
 
 export function getPreviousMonthKey(monthKey: string): string {
   const [y, m] = monthKey.split("-").map(Number);
-  const d = new Date(y, m - 2, 1);
-  return getMonthKey(d);
+  const d = new Date(Date.UTC(y, m - 2, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
 export function getMonthBounds(monthKey: string): { start: Date; end: Date } {
   const [year, month] = monthKey.split("-").map(Number);
-  const start = new Date(year, month - 1, 1, 0, 0, 0, 0);
-  const end = new Date(year, month, 0, 23, 59, 59, 999);
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const mm = String(month).padStart(2, "0");
+  const dd = String(lastDay).padStart(2, "0");
+  const start = new Date(`${year}-${mm}-01T00:00:00.000+07:00`);
+  const end = new Date(`${year}-${mm}-${dd}T23:59:59.999+07:00`);
   return { start, end };
 }
 
@@ -106,13 +160,13 @@ export function getMonthProgress(
   isCurrentMonth: boolean;
 } {
   const [year, month] = monthKey.split("-").map(Number);
-  const totalDays = new Date(year, month, 0).getDate();
+  const totalDays = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const currentMonthKey = getMonthKey(asOf);
   const isCurrentMonth = monthKey === currentMonthKey;
 
   let currentDay = totalDays;
   if (isCurrentMonth) {
-    currentDay = Math.max(1, Math.min(totalDays, asOf.getDate()));
+    currentDay = Math.max(1, Math.min(totalDays, getVietnamDateParts(asOf).day));
   } else if (monthKey > currentMonthKey) {
     currentDay = 1;
   }

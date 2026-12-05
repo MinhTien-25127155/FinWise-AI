@@ -1,6 +1,8 @@
 // c:/Users/PC/AppForSelf/FinWise-AI/lib/insights-engine.ts
 // TypeScript / Pure Domain Engine / Node + Browser / FinWise AI
 
+import { getVietnamDateParts } from "./format";
+
 export interface InsightTxInput {
   id: string;
   amount: number;
@@ -104,15 +106,12 @@ export function buildSpendingCalendar(
   asOfDate: Date = new Date()
 ): SpendingCalendarResult {
   const [year, month] = monthKey.split("-").map(Number);
-  const daysInMonth = new Date(year, month, 0).getDate();
-  const firstWeekdayMon0 = (new Date(year, month - 1, 1).getDay() + 6) % 7;
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const firstWeekdayMon0 = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7;
 
-  const todayKey = `${asOfDate.getFullYear()}-${String(asOfDate.getMonth() + 1).padStart(2, "0")}-${String(asOfDate.getDate()).padStart(2, "0")}`;
-  const todayMidnight = new Date(
-    asOfDate.getFullYear(),
-    asOfDate.getMonth(),
-    asOfDate.getDate()
-  ).getTime();
+  const vnToday = getVietnamDateParts(asOfDate);
+  const todayKey = `${vnToday.year}-${String(vnToday.month).padStart(2, "0")}-${String(vnToday.day).padStart(2, "0")}`;
+  const todayMidnight = Date.UTC(vnToday.year, vnToday.month - 1, vnToday.day);
 
   const dailyExp = new Map<number, number>();
   const dailyInc = new Map<number, number>();
@@ -120,8 +119,9 @@ export function buildSpendingCalendar(
 
   for (const tx of transactions) {
     const d = tx.date instanceof Date ? tx.date : new Date(tx.date);
-    if (d.getFullYear() !== year || d.getMonth() + 1 !== month) continue;
-    const day = d.getDate();
+    const vnTx = getVietnamDateParts(d);
+    if (vnTx.year !== year || vnTx.month !== month) continue;
+    const day = vnTx.day;
     dailyCnt.set(day, (dailyCnt.get(day) ?? 0) + 1);
     if (tx.type === "EXPENSE") {
       dailyExp.set(day, (dailyExp.get(day) ?? 0) + tx.amount);
@@ -143,7 +143,7 @@ export function buildSpendingCalendar(
   const days: CalendarDayCell[] = [];
   for (let day = 1; day <= daysInMonth; day++) {
     const dateKey = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-    const cellTime = new Date(year, month - 1, day).getTime();
+    const cellTime = Date.UTC(year, month - 1, day);
     const isFuture = cellTime > todayMidnight;
     const isToday = dateKey === todayKey;
     const expense = Math.round(dailyExp.get(day) ?? 0);

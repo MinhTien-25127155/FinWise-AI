@@ -4,7 +4,7 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getActiveUserId } from "@/lib/auth";
+import { decryptSecret, getActiveUserId } from "@/lib/auth";
 import { getOrCreateProfile } from "@/lib/finance-sync";
 
 export async function POST(request: NextRequest) {
@@ -12,7 +12,7 @@ export async function POST(request: NextRequest) {
     const userId = await getActiveUserId();
     const profile = await getOrCreateProfile(userId);
 
-    const botToken = profile.telegramBotToken?.trim();
+    const botToken = (decryptSecret(profile.telegramBotToken) ?? "").trim();
     const chatId = profile.telegramChatId?.trim();
     if (!botToken || !chatId) {
       return NextResponse.json(

@@ -39,30 +39,37 @@ export const DEFAULT_WALLETS = [
 export async function ensureUserWallets(userId: string) {
   const existing = await prisma.walletAccount.findMany({
     where: { userId },
-    orderBy: { sortOrder: "asc" },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
   });
   if (existing.length > 0) return existing;
 
-  for (const w of DEFAULT_WALLETS) {
-    await prisma.walletAccount.upsert({
-      where: { userId_paymentMethod: { userId, paymentMethod: w.paymentMethod } },
-      update: {},
-      create: {
-        userId,
-        name: w.name,
-        paymentMethod: w.paymentMethod,
-        initialBalance: w.initialBalance,
-        color: w.color,
-        icon: w.icon,
-        sortOrder: w.sortOrder,
-      },
-    });
-  }
+  await prisma.walletAccount.createMany({
+    data: DEFAULT_WALLETS.map((w) => ({
+      userId,
+      name: w.name,
+      paymentMethod: w.paymentMethod,
+      initialBalance: w.initialBalance,
+      color: w.color,
+      icon: w.icon,
+      sortOrder: w.sortOrder,
+    })),
+  });
 
   return prisma.walletAccount.findMany({
     where: { userId },
-    orderBy: { sortOrder: "asc" },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
   });
+}
+
+export function resolveWalletByIdOrMethod<
+  T extends { id: string; paymentMethod: string },
+>(wallets: T[], walletId?: string | null, paymentMethod?: string | null): T | undefined {
+  if (walletId) {
+    const exact = wallets.find((w) => w.id === walletId);
+    if (exact) return exact;
+  }
+  const pm = paymentMethod || "BANK_TRANSFER";
+  return wallets.find((w) => w.paymentMethod === pm) ?? wallets[0];
 }
 
 export interface ComputedWalletBalance {
@@ -84,44 +91,69 @@ export async function computeWalletBalances(
   const wallets = await ensureUserWallets(userId);
   const { start, end } = getMonthBounds(monthKey);
 
-  const [allTxs, monthTxs] = await Promise.all([
-    prisma.transaction.findMany({
+  const [allGrouped, monthGrouped] = await Promise.all([
+    prisma.transaction.groupBy({
+      by: ["type", "walletId", "toWalletId", "paymentMethod", "toPaymentMethod"],
       where: { userId },
-      select: { amount: true, type: true, paymentMethod: true, toPaymentMethod: true },
+      _sum: { amount: true },
     }),
-    prisma.transaction.findMany({
+    prisma.transaction.groupBy({
+      by: ["type", "walletId", "toWalletId", "paymentMethod", "toPaymentMethod"],
       where: {
         userId,
         date: { gte: start, lte: end },
       },
-      select: { amount: true, type: true, paymentMethod: true, toPaymentMethod: true },
+      _sum: { amount: true },
     }),
   ]);
 
+  const walletIdSet = new Set(wallets.map((w) => w.id));
+  const defaultIdByMethod = new Map<string, string>();
+  for (const w of wallets) {
+    if (!defaultIdByMethod.has(w.paymentMethod)) {
+      defaultIdByMethod.set(w.paymentMethod, w.id);
+    }
+  }
+
+  const pickTargetId = (
+    walletId: string | null,
+    paymentMethod: string | null
+  ): string | null => {
+    if (walletId && walletIdSet.has(walletId)) return walletId;
+    const pm = paymentMethod || "BANK_TRANSFER";
+    return defaultIdByMethod.get(pm) ?? null;
+  };
+
   const netDelta = new Map<string, number>();
-  for (const tx of allTxs) {
-    const pm = tx.paymentMethod || "BANK_TRANSFER";
-    if (tx.type === "INCOME") {
-      netDelta.set(pm, (netDelta.get(pm) ?? 0) + tx.amount);
-    } else if (tx.type === "EXPENSE") {
-      netDelta.set(pm, (netDelta.get(pm) ?? 0) - tx.amount);
-    } else if (tx.type === "TRANSFER" && tx.toPaymentMethod) {
-      netDelta.set(pm, (netDelta.get(pm) ?? 0) - tx.amount);
-      netDelta.set(tx.toPaymentMethod, (netDelta.get(tx.toPaymentMethod) ?? 0) + tx.amount);
+  for (const row of allGrouped) {
+    const amt = row._sum.amount ?? 0;
+    if (!amt) continue;
+    const srcId = pickTargetId(row.walletId, row.paymentMethod);
+    if (row.type === "INCOME" && srcId) {
+      netDelta.set(srcId, (netDelta.get(srcId) ?? 0) + amt);
+    } else if (row.type === "EXPENSE" && srcId) {
+      netDelta.set(srcId, (netDelta.get(srcId) ?? 0) - amt);
+    } else if (row.type === "TRANSFER" && (row.toWalletId || row.toPaymentMethod)) {
+      const dstId = pickTargetId(row.toWalletId, row.toPaymentMethod);
+      if (srcId) netDelta.set(srcId, (netDelta.get(srcId) ?? 0) - amt);
+      if (dstId) netDelta.set(dstId, (netDelta.get(dstId) ?? 0) + amt);
     }
   }
 
   const mIncome = new Map<string, number>();
   const mExpense = new Map<string, number>();
-  for (const tx of monthTxs) {
-    const pm = tx.paymentMethod || "BANK_TRANSFER";
-    if (tx.type === "INCOME") {
-      mIncome.set(pm, (mIncome.get(pm) ?? 0) + tx.amount);
-    } else if (tx.type === "EXPENSE") {
-      mExpense.set(pm, (mExpense.get(pm) ?? 0) + tx.amount);
-    } else if (tx.type === "TRANSFER" && tx.toPaymentMethod) {
-      mExpense.set(pm, (mExpense.get(pm) ?? 0) + tx.amount);
-      mIncome.set(tx.toPaymentMethod, (mIncome.get(tx.toPaymentMethod) ?? 0) + tx.amount);
+  for (const row of monthGrouped) {
+    const amt = row._sum.amount ?? 0;
+    if (!amt) continue;
+    const srcId = pickTargetId(row.walletId, row.paymentMethod);
+    if (row.type === "INCOME" && srcId) {
+      mIncome.set(srcId, (mIncome.get(srcId) ?? 0) + amt);
+    } else if (row.type === "EXPENSE" && srcId) {
+      mExpense.set(srcId, (mExpense.get(srcId) ?? 0) + amt);
+    } else if (row.type === "TRANSFER" && (row.toWalletId || row.toPaymentMethod)) {
+      const dstId = pickTargetId(row.toWalletId, row.toPaymentMethod);
+      if (srcId) mExpense.set(srcId, (mExpense.get(srcId) ?? 0) + amt);
+      if (dstId) mIncome.set(dstId, (mIncome.get(dstId) ?? 0) + amt);
     }
   }
 
@@ -130,9 +162,9 @@ export async function computeWalletBalances(
     name: w.name,
     paymentMethod: w.paymentMethod,
     initialBalance: Math.round(w.initialBalance),
-    currentBalance: Math.round(w.initialBalance + (netDelta.get(w.paymentMethod) ?? 0)),
-    monthIncome: Math.round(mIncome.get(w.paymentMethod) ?? 0),
-    monthExpense: Math.round(mExpense.get(w.paymentMethod) ?? 0),
+    currentBalance: Math.round(w.initialBalance + (netDelta.get(w.id) ?? 0)),
+    monthIncome: Math.round(mIncome.get(w.id) ?? 0),
+    monthExpense: Math.round(mExpense.get(w.id) ?? 0),
     color: w.color,
     icon: w.icon,
   }));

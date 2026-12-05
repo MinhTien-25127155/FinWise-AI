@@ -4,7 +4,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveUserId } from "@/lib/auth";
-import { computeWalletBalances } from "@/lib/wallet-service";
+import { computeWalletBalances, ensureUserWallets } from "@/lib/wallet-service";
 import { PAYMENT_METHOD_LABELS } from "@/lib/format";
 
 const VALID_METHODS = new Set(["BANK_TRANSFER", "CASH", "E_WALLET", "CREDIT_CARD"]);
@@ -13,16 +13,31 @@ export async function POST(request: NextRequest) {
   try {
     const userId = await getActiveUserId();
     const body = await request.json();
+    const userWallets = await ensureUserWallets(userId);
 
-    const fromPaymentMethod = String(body.fromPaymentMethod || "");
-    const toPaymentMethod = String(body.toPaymentMethod || "");
+    const fromWallet = body.fromWalletId
+      ? userWallets.find((w) => w.id === String(body.fromWalletId))
+      : undefined;
+    const toWallet = body.toWalletId
+      ? userWallets.find((w) => w.id === String(body.toWalletId))
+      : undefined;
+
+    const fromPaymentMethod =
+      fromWallet?.paymentMethod || String(body.fromPaymentMethod || "");
+    const toPaymentMethod =
+      toWallet?.paymentMethod || String(body.toPaymentMethod || "");
     const amount = Math.round(Number(body.amount));
     const customDesc = String(body.description || "").trim();
+
+    const sameWallet =
+      fromWallet && toWallet
+        ? fromWallet.id === toWallet.id
+        : fromPaymentMethod === toPaymentMethod;
 
     if (
       !VALID_METHODS.has(fromPaymentMethod) ||
       !VALID_METHODS.has(toPaymentMethod) ||
-      fromPaymentMethod === toPaymentMethod
+      sameWallet
     ) {
       return NextResponse.json(
         { error: "Vui lòng chọn 2 ví khác nhau để chuyển tiền." },
@@ -37,8 +52,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const fromLabel = PAYMENT_METHOD_LABELS[fromPaymentMethod] ?? fromPaymentMethod;
-    const toLabel = PAYMENT_METHOD_LABELS[toPaymentMethod] ?? toPaymentMethod;
+    const fromLabel =
+      fromWallet?.name || PAYMENT_METHOD_LABELS[fromPaymentMethod] || fromPaymentMethod;
+    const toLabel =
+      toWallet?.name || PAYMENT_METHOD_LABELS[toPaymentMethod] || toPaymentMethod;
     const description =
       customDesc || `Chuyển ví (${fromLabel} → ${toLabel})`;
 
@@ -50,6 +67,8 @@ export async function POST(request: NextRequest) {
         description,
         paymentMethod: fromPaymentMethod,
         toPaymentMethod,
+        walletId: fromWallet?.id ?? null,
+        toWalletId: toWallet?.id ?? null,
         date: body.date ? new Date(body.date) : new Date(),
       },
     });

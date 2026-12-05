@@ -1,13 +1,14 @@
 import { prisma } from "./prisma";
 import { recalculateMonthFinance } from "./finance-sync";
-import { formatVND, getMonthKey } from "./format";
+import { formatVND, getMonthKey, getVietnamDateParts } from "./format";
+import { decryptSecret } from "./auth";
 
 export async function sendTelegramMessage(
   botToken: string,
   chatId: string,
   htmlText: string
 ): Promise<{ ok: boolean; error?: string }> {
-  const token = botToken.trim();
+  const token = (decryptSecret(botToken) ?? "").trim();
   const chat = chatId.trim();
   if (!token || !chat) {
     return { ok: false, error: "Thiếu Bot Token hoặc Chat ID." };
@@ -47,22 +48,39 @@ function escapeHtml(text: string): string {
 export async function buildTelegramDigestMessage(userId: string): Promise<{
   text: string;
   dueBillsCount: number;
+  dueCardsCount: number;
   alertsCount: number;
 }> {
   const monthKey = getMonthKey();
   const sync = await recalculateMonthFinance(monthKey, userId);
-  const bills = await prisma.recurringBill.findMany({
-    where: { userId, isActive: true },
-    orderBy: { dayOfMonth: "asc" },
-  });
+  const [bills, activeDebts] = await Promise.all([
+    prisma.recurringBill.findMany({
+      where: { userId, isActive: true },
+      orderBy: { dayOfMonth: "asc" },
+    }),
+    prisma.debtRecord.findMany({
+      where: { userId, status: "ACTIVE" },
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
 
-  const todayDay = new Date().getDate();
+  const todayDay = getVietnamDateParts().day;
   const dueSoon = bills.filter(
     (b) =>
       b.lastPaidMonth !== monthKey &&
       b.dayOfMonth - todayDay >= -1 &&
       b.dayOfMonth - todayDay <= 3
   );
+
+  const dueCards = activeDebts.filter((d) => {
+    const dueMatch =
+      d.dueDay != null && d.dueDay - todayDay >= -1 && d.dueDay - todayDay <= 3;
+    const stmtMatch =
+      d.statementDay != null &&
+      d.statementDay - todayDay >= 0 &&
+      d.statementDay - todayDay <= 2;
+    return dueMatch || stmtMatch;
+  });
 
   const lines: string[] = [
     `<b>FinWise AI — Bản tin Tài chính (${monthKey})</b>`,
@@ -84,6 +102,22 @@ export async function buildTelegramDigestMessage(userId: string): Promise<{
     }
   }
 
+  if (dueCards.length > 0) {
+    lines.push(``, `<b>💳 Thẻ tín dụng / Công nợ sắp đến hạn (${dueCards.length}):</b>`);
+    for (const d of dueCards) {
+      const notes: string[] = [];
+      if (d.statementDay != null && d.statementDay - todayDay >= 0 && d.statementDay - todayDay <= 2) {
+        notes.push(`sao kê ngày ${d.statementDay}`);
+      }
+      if (d.dueDay != null && d.dueDay - todayDay >= -1 && d.dueDay - todayDay <= 3) {
+        notes.push(`hạn trả ngày ${d.dueDay}`);
+      }
+      lines.push(
+        `  - ${escapeHtml(d.title)}: <b>${formatVND(d.remainingAmount)}</b> (${notes.join(", ")})`
+      );
+    }
+  }
+
   const urgentAlerts = sync.alerts
     .filter((a) => a.severity === "CRITICAL" || a.severity === "DANGER")
     .slice(0, 3);
@@ -97,6 +131,7 @@ export async function buildTelegramDigestMessage(userId: string): Promise<{
   return {
     text: lines.join("\n"),
     dueBillsCount: dueSoon.length,
+    dueCardsCount: dueCards.length,
     alertsCount: urgentAlerts.length,
   };
 }

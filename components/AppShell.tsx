@@ -17,9 +17,16 @@ import {
   LogOut,
   LogIn,
   Lock,
+  WifiOff,
+  RefreshCw,
 } from "lucide-react";
 import { useTheme } from "./ThemeProvider";
 import { useAppLock } from "./AppLockProvider";
+import {
+  flushOfflineQueue,
+  getOfflineQueue,
+  subscribeOfflineQueue,
+} from "@/lib/offline-queue";
 
 const NAV_ITEMS = [
   { href: "/", label: "Tổng quan", shortLabel: "Tổng quan", icon: LayoutDashboard },
@@ -52,6 +59,51 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { hasPin, lockNow } = useAppLock();
   const [user, setUser] = useState<SessionUserInfo | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
+  const [isOffline, setIsOffline] = useState(false);
+  const [offlineCount, setOfflineCount] = useState(0);
+  const [syncingOffline, setSyncingOffline] = useState(false);
+
+  useEffect(() => {
+    const syncCount = () => setOfflineCount(getOfflineQueue().length);
+    const updateOnline = () => setIsOffline(!navigator.onLine);
+    const handleOnline = async () => {
+      setIsOffline(false);
+      if (getOfflineQueue().length > 0) {
+        setSyncingOffline(true);
+        try {
+          const res = await flushOfflineQueue();
+          if (res.synced > 0) router.refresh();
+        } finally {
+          setSyncingOffline(false);
+          syncCount();
+        }
+      }
+    };
+    syncCount();
+    updateOnline();
+    if (navigator.onLine && getOfflineQueue().length > 0) {
+      void handleOnline();
+    }
+    const unsub = subscribeOfflineQueue(syncCount);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", updateOnline);
+    return () => {
+      unsub();
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", updateOnline);
+    };
+  }, [router]);
+
+  const handleManualOfflineSync = async () => {
+    setSyncingOffline(true);
+    try {
+      const res = await flushOfflineQueue();
+      setOfflineCount(res.remaining);
+      if (res.synced > 0) router.refresh();
+    } finally {
+      setSyncingOffline(false);
+    }
+  };
 
   const isAuthRoute = pathname === "/login";
   const currentNav = NAV_ITEMS.find((item) =>
@@ -308,6 +360,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         }}
       >
         <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-4 sm:py-6">
+          {(isOffline || offlineCount > 0) && (
+            <div
+              role="status"
+              className="mb-4 flex items-center justify-between gap-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs font-semibold text-amber-800 dark:text-amber-200 print:hidden"
+            >
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  {isOffline
+                    ? `Đang ngoại tuyến${offlineCount > 0 ? ` · ${offlineCount} giao dịch chờ đồng bộ` : " — giao dịch mới sẽ được lưu tạm"}`
+                    : `${offlineCount} giao dịch ngoại tuyến đang chờ đồng bộ`}
+                </span>
+              </span>
+              {!isOffline && offlineCount > 0 && (
+                <button
+                  type="button"
+                  disabled={syncingOffline}
+                  onClick={handleManualOfflineSync}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-600 text-white text-[11px] font-bold shrink-0 disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-3 w-3 ${syncingOffline ? "animate-spin" : ""}`}
+                    aria-hidden="true"
+                  />
+                  <span>{syncingOffline ? "Đang gửi..." : "Đồng bộ"}</span>
+                </button>
+              )}
+            </div>
+          )}
           {children}
         </div>
       </main>

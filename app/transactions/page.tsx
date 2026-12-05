@@ -254,13 +254,20 @@ function SwipeableTxCard({
 export default function TransactionsPage() {
   const { pushToast } = useToast();
   const [transactions, setTransactions] = useState<TransactionDTO[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [categories, setCategories] = useState<CategoryDTO[]>([]);
+  const [wallets, setWallets] = useState<import("@/types/finance").WalletDTO[]>([]);
   const [activeMethod, setActiveMethod] = useState<AllocationMethodDTO | null>(
     null
   );
   const [loading, setLoading] = useState(true);
   const [reloadSeq, setReloadSeq] = useState(0);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkCategoryId, setBulkCategoryId] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   // Filters
   const [range, setRange] = useState("month");
@@ -271,6 +278,7 @@ export default function TransactionsPage() {
   const [categoryId, setCategoryId] = useState("ALL");
   const [bucketId, setBucketId] = useState("ALL");
   const [paymentMethod, setPaymentMethod] = useState("ALL");
+  const [walletIdFilter, setWalletIdFilter] = useState("ALL");
   const [tagFilter, setTagFilter] = useState("");
   const [search, setSearch] = useState("");
 
@@ -288,6 +296,7 @@ export default function TransactionsPage() {
       const params = new URLSearchParams(window.location.search);
       const bId = params.get("bucketId");
       const pm = params.get("paymentMethod");
+      const wId = params.get("walletId");
       const t = params.get("type");
       const tg = params.get("tag");
       const r = params.get("range");
@@ -295,6 +304,7 @@ export default function TransactionsPage() {
       const to = params.get("to");
       if (bId) setBucketId(bId);
       if (pm) setPaymentMethod(pm);
+      if (wId) setWalletIdFilter(wId);
       if (t) setTypeFilter(t);
       if (tg) setTagFilter(tg);
       if (r) setRange(r);
@@ -317,6 +327,7 @@ export default function TransactionsPage() {
         const json = await res.json();
         setCategories(json.categories ?? []);
         setActiveMethod(json.activeMethod ?? null);
+        setWallets(json.wallets ?? []);
       }
     }
     void loadMeta();
@@ -324,6 +335,27 @@ export default function TransactionsPage() {
       cancelled = true;
     };
   }, [monthKey, reloadSeq]);
+
+  const buildFilterParams = (offsetVal = 0) => {
+    const params = new URLSearchParams({
+      range,
+      month: monthKey,
+      type: typeFilter,
+      categoryId,
+      bucketId,
+      paymentMethod,
+      limit: "50",
+      offset: String(offsetVal),
+    });
+    if (walletIdFilter !== "ALL") params.set("walletId", walletIdFilter);
+    if (search.trim()) params.set("search", search.trim());
+    if (tagFilter.trim()) params.set("tag", tagFilter.trim());
+    if (range === "custom") {
+      if (fromDate) params.set("from", fromDate);
+      if (toDate) params.set("to", toDate);
+    }
+    return params;
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -335,7 +367,10 @@ export default function TransactionsPage() {
         categoryId,
         bucketId,
         paymentMethod,
+        limit: "50",
+        offset: "0",
       });
+      if (walletIdFilter !== "ALL") params.set("walletId", walletIdFilter);
       if (search.trim()) params.set("search", search.trim());
       if (tagFilter.trim()) params.set("tag", tagFilter.trim());
       if (range === "custom") {
@@ -350,6 +385,9 @@ export default function TransactionsPage() {
         if (res.ok && !cancelled) {
           const json = await res.json();
           setTransactions(json.transactions ?? []);
+          setTotalCount(json.total ?? (json.transactions?.length ?? 0));
+          setHasMore(Boolean(json.hasMore));
+          setSelectedIds(new Set());
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -368,10 +406,97 @@ export default function TransactionsPage() {
     categoryId,
     bucketId,
     paymentMethod,
+    walletIdFilter,
     tagFilter,
     search,
     reloadSeq,
   ]);
+
+  const handleLoadMore = async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const params = buildFilterParams(transactions.length);
+      const res = await fetch(`/api/transactions?${params.toString()}`, {
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const json = await res.json();
+        setTransactions((prev) => [...prev, ...(json.transactions ?? [])]);
+        setHasMore(Boolean(json.hasMore));
+        setTotalCount(json.total ?? totalCount);
+      }
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  const toggleSelectTx = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedIds.size === transactions.length && transactions.length > 0) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(transactions.map((t) => t.id)));
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.size === 0) return;
+    if (!window.confirm(`Xóa vĩnh viễn ${selectedIds.size} giao dịch đã chọn?`)) return;
+    setBulkBusy(true);
+    try {
+      const res = await fetch("/api/transactions", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: Array.from(selectedIds) }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setSelectedIds(new Set());
+        setReloadSeq((s) => s + 1);
+        pushToast({ tone: "success", title: `Đã xóa ${data.deletedCount} giao dịch` });
+      }
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleBulkCategoryUpdate = async () => {
+    if (selectedIds.size === 0 || !bulkCategoryId) return;
+    setBulkBusy(true);
+    try {
+      const cat = categories.find((c) => c.id === bulkCategoryId);
+      const res = await fetch("/api/transactions", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ids: Array.from(selectedIds),
+          categoryId: bulkCategoryId,
+          ...(cat?.defaultBucketId ? { bucketId: cat.defaultBucketId } : {}),
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setSelectedIds(new Set());
+        setBulkCategoryId("");
+        setReloadSeq((s) => s + 1);
+        pushToast({
+          tone: "success",
+          title: `Đã đổi danh mục cho ${data.updatedCount} giao dịch`,
+        });
+      }
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   const handleSaved = (
     alerts?: Array<{ severity: string; title: string; message: string }>
@@ -732,7 +857,9 @@ export default function TransactionsPage() {
             Số GD
           </span>
           <strong className="text-sm sm:text-base font-bold tabular-nums">
-            {transactions.length}
+            {totalCount > transactions.length
+              ? `${transactions.length}/${totalCount}`
+              : transactions.length}
           </strong>
         </div>
         <div className="surface-card rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5">
@@ -754,6 +881,46 @@ export default function TransactionsPage() {
           </strong>
         </div>
       </div>
+
+      {/* Bulk Action Bar when items selected */}
+      {selectedIds.size > 0 && (
+        <div className="surface-card rounded-2xl p-3 border-teal-500/40 bg-teal-500/[0.06] flex flex-wrap items-center justify-between gap-2.5 text-xs">
+          <span className="font-bold text-teal-800 dark:text-teal-200">
+            Đã chọn {selectedIds.size} giao dịch
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Chọn danh mục đổi hàng loạt"
+              value={bulkCategoryId}
+              onChange={(e) => setBulkCategoryId(e.target.value)}
+              className="min-h-[36px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-2.5 py-1 text-xs font-medium"
+            >
+              <option value="">Đổi danh mục thành...</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={bulkBusy || !bulkCategoryId}
+              onClick={handleBulkCategoryUpdate}
+              className="min-h-[36px] px-3 py-1 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold disabled:opacity-40"
+            >
+              Áp dụng
+            </button>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={handleBulkDelete}
+              className="min-h-[36px] px-3 py-1 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold disabled:opacity-40"
+            >
+              Xóa ({selectedIds.size})
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Mobile Date-Grouped Card List with Swipe-to-Reveal Actions */}
       <div className="md:hidden space-y-4">
@@ -819,6 +986,15 @@ export default function TransactionsPage() {
             </caption>
             <thead className="sticky top-0 z-10 bg-[var(--bg-subtle)] border-b border-[var(--border-subtle)] text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
               <tr>
+                <th className="py-3.5 pl-4 pr-2 w-9">
+                  <input
+                    type="checkbox"
+                    aria-label="Chọn tất cả giao dịch"
+                    checked={transactions.length > 0 && selectedIds.size === transactions.length}
+                    onChange={toggleSelectAll}
+                    className="h-4 w-4 rounded accent-teal-600"
+                  />
+                </th>
                 <th className="py-3.5 px-4">Ngày</th>
                 <th className="py-3.5 px-4">Mô tả</th>
                 <th className="py-3.5 px-4">Danh mục</th>
@@ -832,7 +1008,7 @@ export default function TransactionsPage() {
               {loading ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={8}
                     className="py-12 text-center text-sm text-[var(--text-muted)]"
                   >
                     Đang tải danh sách giao dịch...
@@ -841,7 +1017,7 @@ export default function TransactionsPage() {
               ) : transactions.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={8}
                     className="py-12 text-center text-sm text-[var(--text-muted)]"
                   >
                     Không tìm thấy giao dịch nào khớp bộ lọc.
@@ -853,6 +1029,15 @@ export default function TransactionsPage() {
                     key={tx.id}
                     className="hover:bg-[var(--bg-subtle)]/55 transition-colors duration-150"
                   >
+                    <td className="py-3.5 pl-4 pr-2">
+                      <input
+                        type="checkbox"
+                        aria-label={`Chọn giao dịch ${tx.description}`}
+                        checked={selectedIds.has(tx.id)}
+                        onChange={() => toggleSelectTx(tx.id)}
+                        className="h-4 w-4 rounded accent-teal-600"
+                      />
+                    </td>
                     <td className="py-3.5 px-4 whitespace-nowrap text-xs font-medium text-[var(--text-muted)] tabular-nums">
                       {new Date(tx.date).toLocaleDateString("vi-VN")}
                     </td>
@@ -958,6 +1143,22 @@ export default function TransactionsPage() {
         </div>
       </div>
 
+      {/* Load More Pagination */}
+      {hasMore && (
+        <div className="flex justify-center pt-1">
+          <button
+            type="button"
+            disabled={loadingMore}
+            onClick={handleLoadMore}
+            className="min-h-[42px] px-5 py-2 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] hover:bg-[var(--bg-subtle)] text-xs font-semibold transition-colors disabled:opacity-50"
+          >
+            {loadingMore
+              ? "Đang tải thêm..."
+              : `Tải thêm giao dịch (${transactions.length}/${totalCount})`}
+          </button>
+        </div>
+      )}
+
       {/* Mobile Floating Quick-Add FAB */}
       <button
         type="button"
@@ -978,6 +1179,7 @@ export default function TransactionsPage() {
         onSaved={handleSaved}
         categories={categories}
         activeMethod={activeMethod}
+        wallets={wallets}
         editTx={editTx}
       />
 

@@ -83,7 +83,24 @@ export async function POST(request: NextRequest) {
       })),
     };
 
-    const result = await adviseWithAI(question, context, sync.profile.geminiApiKey);
+    const recentMessages = await prisma.chatMessage.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      take: 8,
+    });
+    const history = recentMessages
+      .reverse()
+      .map((m) => ({
+        role: (m.role === "assistant" ? "assistant" : "user") as "user" | "assistant",
+        content: m.content,
+      }));
+
+    const result = await adviseWithAI(
+      question,
+      context,
+      sync.profile.geminiApiKey,
+      history
+    );
 
     // Persist both user message & AI reply to SQLite
     const [savedUserMsg, savedAiMsg] = await prisma.$transaction([

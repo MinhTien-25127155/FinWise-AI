@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getActiveUserId, hashPassword, verifyPassword } from "@/lib/auth";
+import {
+  checkRateLimit,
+  encryptSecret,
+  getActiveUserId,
+  hashPassword,
+  resetRateLimit,
+  verifyPassword,
+} from "@/lib/auth";
 import { getOrCreateProfile, recalculateMonthFinance } from "@/lib/finance-sync";
 import { ensureSystemMethodsAndCategories, seedDatabase } from "@/lib/seed-service";
 import { computeWalletBalances } from "@/lib/wallet-service";
@@ -47,6 +54,7 @@ export async function GET() {
         telegramDigestEnabled: profile.telegramDigestEnabled,
         hasTelegramWebhook: Boolean(profile.telegramWebhookSecret?.trim()),
         hasAppPin: Boolean(profile.appPinHash?.trim()),
+        appPinLength: profile.appPinLength || 4,
       },
       categories,
       wallets,
@@ -126,26 +134,41 @@ export async function PATCH(request: NextRequest) {
       }
       await prisma.userProfile.update({
         where: { id: userId },
-        data: { appPinHash: hashPassword(pin) },
+        data: { appPinHash: hashPassword(pin), appPinLength: pin.length },
       });
-      return NextResponse.json({ ok: true, hasAppPin: true });
+      resetRateLimit(`pin:${userId}`);
+      return NextResponse.json({ ok: true, hasAppPin: true, appPinLength: pin.length });
     }
 
     if (body.action === "removePin") {
       await prisma.userProfile.update({
         where: { id: userId },
-        data: { appPinHash: null },
+        data: { appPinHash: null, appPinLength: 4 },
       });
-      return NextResponse.json({ ok: true, hasAppPin: false });
+      resetRateLimit(`pin:${userId}`);
+      return NextResponse.json({ ok: true, hasAppPin: false, appPinLength: 4 });
     }
 
     if (body.action === "verifyPin") {
+      const rateKey = `pin:${userId}`;
+      const rate = checkRateLimit(rateKey, 5, 5 * 60 * 1000);
+      if (!rate.allowed) {
+        return NextResponse.json(
+          {
+            valid: false,
+            error: `Nhập sai PIN quá 5 lần. Vui lòng thử lại sau ${rate.retryAfterSec} giây.`,
+          },
+          { status: 429 }
+        );
+      }
       const pin = String(body.pin || "").trim();
       const profile = await getOrCreateProfile(userId);
       if (!profile.appPinHash) {
+        resetRateLimit(rateKey);
         return NextResponse.json({ valid: true });
       }
       const valid = verifyPassword(pin, profile.appPinHash);
+      if (valid) resetRateLimit(rateKey);
       return NextResponse.json({ valid }, { status: valid ? 200 : 401 });
     }
 
@@ -161,12 +184,14 @@ export async function PATCH(request: NextRequest) {
       );
     }
     if (body.geminiApiKey !== undefined) {
-      updateData.geminiApiKey = body.geminiApiKey ? String(body.geminiApiKey).trim() : null;
+      updateData.geminiApiKey = encryptSecret(
+        body.geminiApiKey ? String(body.geminiApiKey) : null
+      );
     }
     if (body.telegramBotToken !== undefined) {
-      updateData.telegramBotToken = body.telegramBotToken
-        ? String(body.telegramBotToken).trim()
-        : null;
+      updateData.telegramBotToken = encryptSecret(
+        body.telegramBotToken ? String(body.telegramBotToken) : null
+      );
     }
     if (body.telegramChatId !== undefined) {
       updateData.telegramChatId = body.telegramChatId
@@ -199,6 +224,7 @@ export async function PATCH(request: NextRequest) {
         telegramDigestEnabled: updated.telegramDigestEnabled,
         hasTelegramWebhook: Boolean(updated.telegramWebhookSecret?.trim()),
         hasAppPin: Boolean(updated.appPinHash?.trim()),
+        appPinLength: updated.appPinLength || 4,
       },
     });
   } catch (error) {

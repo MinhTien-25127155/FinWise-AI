@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
+  checkRateLimit,
   createSessionToken,
+  resetRateLimit,
   SESSION_COOKIE_NAME,
   verifyPassword,
 } from "@/lib/auth";
@@ -21,6 +23,21 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const clientIp =
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      request.headers.get("x-real-ip")?.trim() ||
+      "local";
+    const rateKey = `login:${clientIp}:${email}`;
+    const rate = checkRateLimit(rateKey, 10, 15 * 60 * 1000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        {
+          error: `Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau ${Math.ceil(rate.retryAfterSec / 60)} phút.`,
+        },
+        { status: 429 }
+      );
+    }
+
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user || !verifyPassword(password, user.passwordHash)) {
       return NextResponse.json(
@@ -28,6 +45,8 @@ export async function POST(request: NextRequest) {
         { status: 401 }
       );
     }
+
+    resetRateLimit(rateKey);
 
     await ensureSystemMethodsAndCategories(user.id);
     // Ensure demo account has seeded data if empty

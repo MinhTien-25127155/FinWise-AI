@@ -30,6 +30,7 @@ export function useAppLock() {
 export function AppLockProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [hasPin, setHasPin] = useState(false);
+  const [pinLength, setPinLength] = useState(4);
   const [locked, setLocked] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [verifying, setVerifying] = useState(false);
@@ -44,7 +45,9 @@ export function AppLockProvider({ children }: { children: React.ReactNode }) {
       if (!res.ok) return;
       const json = await res.json();
       const enabled = Boolean(json?.profile?.hasAppPin);
+      const len = Math.min(6, Math.max(4, Number(json?.profile?.appPinLength) || 4));
       setHasPin(enabled);
+      setPinLength(len);
       if (enabled) {
         const storedLock = localStorage.getItem("finwise_locked") === "1";
         const lastActive = Number(localStorage.getItem("finwise_last_active") || 0);
@@ -70,7 +73,9 @@ export function AppLockProvider({ children }: { children: React.ReactNode }) {
         const json = await res.json();
         if (cancelled) return;
         const enabled = Boolean(json?.profile?.hasAppPin);
+        const len = Math.min(6, Math.max(4, Number(json?.profile?.appPinLength) || 4));
         setHasPin(enabled);
+        setPinLength(len);
         if (enabled) {
           const storedLock = localStorage.getItem("finwise_locked") === "1";
           const lastActive = Number(localStorage.getItem("finwise_last_active") || 0);
@@ -154,7 +159,8 @@ export function AppLockProvider({ children }: { children: React.ReactNode }) {
           // ignore
         }
       } else {
-        setError("Mã PIN không đúng, thử lại nhé.");
+        const data = await res.json().catch(() => ({}));
+        setError(data?.error || "Mã PIN không đúng, thử lại nhé.");
         setPinInput("");
       }
     } catch {
@@ -165,12 +171,11 @@ export function AppLockProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const pressDigit = (d: string) => {
-    if (verifying || pinInput.length >= 6) return;
+    if (verifying || pinInput.length >= pinLength) return;
     const next = pinInput + d;
     setPinInput(next);
     setError(null);
-    if (next.length === 4) {
-      // Auto-verify at 4 digits (standard mobile PIN), still supports 6-digit via button if needed
+    if (next.length === pinLength) {
       void submitPin(next);
     }
   };
@@ -199,7 +204,7 @@ export function AppLockProvider({ children }: { children: React.ReactNode }) {
 
             {/* PIN Dots */}
             <div className="flex items-center justify-center gap-3 py-1">
-              {[0, 1, 2, 3].map((idx) => (
+              {Array.from({ length: pinLength }, (_, idx) => idx).map((idx) => (
                 <span
                   key={idx}
                   className={`h-3.5 w-3.5 rounded-full border-2 transition-all ${

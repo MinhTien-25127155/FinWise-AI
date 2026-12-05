@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseVietnameseAmount, formatVND } from "../format";
+import {
+  parseVietnameseAmount,
+  formatVND,
+  getMonthKey,
+  getMonthBounds,
+  getVietnamDateParts,
+} from "../format";
 import {
   calculateAllocation,
   validatePercentages,
@@ -15,7 +21,12 @@ import {
   verifyPassword,
   createSessionToken,
   verifySessionToken,
+  encryptSecret,
+  decryptSecret,
+  checkRateLimit,
+  resetRateLimit,
 } from "../auth";
+import { resolveWalletByIdOrMethod } from "../wallet-service";
 import { extractMerchantKeyword, matchLearnedRule } from "../category-learner";
 import {
   buildMonthOverMonthInsights,
@@ -350,4 +361,48 @@ test("insights engine computes heatmap streaks, MoM deltas, and normalized event
   const tags = buildTagSummary(currTxs);
   assert.equal(tags[0]?.tag, "dalat");
   assert.equal(tags[0]?.expense, 600_000);
+});
+
+test("Vietnam UTC+7 timezone helpers handle UTC-to-VN midnight boundary accurately", () => {
+  // 2026-11-30T17:30:00Z is 2026-12-01 00:30:00 in Vietnam (+07:00)
+  const boundaryInstant = new Date("2026-11-30T17:30:00.000Z");
+  const vnParts = getVietnamDateParts(boundaryInstant);
+  assert.equal(vnParts.year, 2026);
+  assert.equal(vnParts.month, 12);
+  assert.equal(vnParts.day, 1);
+  assert.equal(getMonthKey(boundaryInstant), "2026-12");
+
+  const bounds = getMonthBounds("2026-12");
+  assert.equal(bounds.start.toISOString(), "2026-11-30T17:00:00.000Z");
+  assert.equal(bounds.end.toISOString(), "2026-12-31T16:59:59.999Z");
+});
+
+test("AES-256-GCM secret encryption, plaintext fallback, and rate limiter work securely", () => {
+  const secret = "AIzaSyExampleKey1234567890";
+  const encrypted = encryptSecret(secret);
+  assert.ok(encrypted && encrypted.startsWith("enc:v1:"));
+  assert.notEqual(encrypted, secret);
+  assert.equal(decryptSecret(encrypted), secret);
+  // Transparent backward compatibility for unencrypted legacy rows
+  assert.equal(decryptSecret("legacy-plain-token"), "legacy-plain-token");
+  // Tampered ciphertext returns null
+  assert.equal(decryptSecret(`${encrypted}00`), null);
+
+  const key = `test-rate-${Date.now()}`;
+  assert.equal(checkRateLimit(key, 2, 60_000).allowed, true);
+  assert.equal(checkRateLimit(key, 2, 60_000).allowed, true);
+  assert.equal(checkRateLimit(key, 2, 60_000).allowed, false);
+  resetRateLimit(key);
+  assert.equal(checkRateLimit(key, 2, 60_000).allowed, true);
+});
+
+test("resolveWalletByIdOrMethod matches exact walletId first then paymentMethod fallback", () => {
+  const wallets = [
+    { id: "w-vcb", paymentMethod: "BANK_TRANSFER" },
+    { id: "w-tcb", paymentMethod: "BANK_TRANSFER" },
+    { id: "w-cash", paymentMethod: "CASH" },
+  ];
+  assert.equal(resolveWalletByIdOrMethod(wallets, "w-tcb", "BANK_TRANSFER")?.id, "w-tcb");
+  assert.equal(resolveWalletByIdOrMethod(wallets, null, "CASH")?.id, "w-cash");
+  assert.equal(resolveWalletByIdOrMethod(wallets, "missing", "BANK_TRANSFER")?.id, "w-vcb");
 });

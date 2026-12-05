@@ -64,6 +64,18 @@ export default function SettingsPage() {
   const [newPin, setNewPin] = useState("");
   const [savingPin, setSavingPin] = useState(false);
 
+  // Add custom wallet
+  const [newWalletName, setNewWalletName] = useState("");
+  const [newWalletMethod, setNewWalletMethod] = useState("BANK_TRANSFER");
+  const [newWalletInitial, setNewWalletInitial] = useState("0");
+  const [creatingWallet, setCreatingWallet] = useState(false);
+
+  // Change password
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [savingPassword, setSavingPassword] = useState(false);
+
   const [saving, setSaving] = useState(false);
   const [reloadSeq, setReloadSeq] = useState(0);
 
@@ -196,6 +208,85 @@ export default function SettingsPage() {
       }
     } finally {
       setSavingWalletId(null);
+    }
+  };
+
+  const handleCreateWallet = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newWalletName.trim()) return;
+    setCreatingWallet(true);
+    try {
+      const res = await fetch("/api/wallets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: newWalletName.trim(),
+          paymentMethod: newWalletMethod,
+          initialBalance: Number(newWalletInitial) || 0,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setNewWalletName("");
+        setNewWalletInitial("0");
+        setReloadSeq((s) => s + 1);
+        pushToast({ tone: "success", title: "Đã thêm ví mới!" });
+      } else {
+        pushToast({ tone: "danger", title: data.error || "Không thể thêm ví." });
+      }
+    } finally {
+      setCreatingWallet(false);
+    }
+  };
+
+  const handleDeleteWallet = async (w: WalletDTO) => {
+    if (!window.confirm(`Xóa ví "${w.name}"? Các giao dịch cũ vẫn được giữ nguyên.`)) {
+      return;
+    }
+    const res = await fetch(`/api/wallets?id=${encodeURIComponent(w.id)}`, {
+      method: "DELETE",
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      setReloadSeq((s) => s + 1);
+      pushToast({ tone: "info", title: `Đã xóa ví "${w.name}"` });
+    } else {
+      pushToast({ tone: "danger", title: data.error || "Không thể xóa ví." });
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword.length < 6) {
+      pushToast({ tone: "danger", title: "Mật khẩu mới cần tối thiểu 6 ký tự" });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      pushToast({ tone: "danger", title: "Xác nhận mật khẩu chưa khớp" });
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      const res = await fetch("/api/auth/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setCurrentPassword("");
+        setNewPassword("");
+        setConfirmPassword("");
+        pushToast({ tone: "success", title: "Đã đổi mật khẩu tài khoản thành công!" });
+      } else {
+        pushToast({
+          tone: "danger",
+          title: "Đổi mật khẩu thất bại",
+          description: data.error,
+        });
+      }
+    } finally {
+      setSavingPassword(false);
     }
   };
 
@@ -617,6 +708,16 @@ export default function SettingsPage() {
                       </p>
                     </div>
                   </div>
+                  {wallets.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteWallet(w)}
+                      aria-label={`Xóa ví ${w.name}`}
+                      className="h-8 w-8 inline-flex items-center justify-center rounded-xl text-[var(--text-muted)] hover:text-rose-600 hover:bg-rose-500/10 transition-colors shrink-0"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 gap-2">
@@ -663,6 +764,48 @@ export default function SettingsPage() {
             );
           })}
         </div>
+
+        {/* Add Custom Wallet Form */}
+        <form
+          onSubmit={handleCreateWallet}
+          className="pt-3 border-t border-[var(--border-subtle)] grid grid-cols-1 sm:grid-cols-12 gap-2.5"
+        >
+          <input
+            type="text"
+            placeholder="Tên ví mới (VD: Vietcombank, MoMo, Visa VIB...)"
+            value={newWalletName}
+            onChange={(e) => setNewWalletName(e.target.value)}
+            className="sm:col-span-5 min-h-[42px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-2 text-xs font-medium"
+          />
+          <select
+            aria-label="Nhóm ví"
+            value={newWalletMethod}
+            onChange={(e) => setNewWalletMethod(e.target.value)}
+            className="sm:col-span-3 min-h-[42px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-2.5 py-2 text-xs font-medium"
+          >
+            <option value="BANK_TRANSFER">Ngân hàng</option>
+            <option value="CASH">Tiền mặt</option>
+            <option value="E_WALLET">Ví điện tử</option>
+            <option value="CREDIT_CARD">Thẻ tín dụng</option>
+          </select>
+          <input
+            type="number"
+            step={100000}
+            aria-label="Số dư đầu kỳ ví mới"
+            placeholder="Số dư đầu kỳ"
+            value={newWalletInitial}
+            onChange={(e) => setNewWalletInitial(e.target.value)}
+            className="sm:col-span-2 min-h-[42px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-2 text-xs font-bold tabular-nums"
+          />
+          <button
+            type="submit"
+            disabled={creatingWallet || !newWalletName.trim()}
+            className="sm:col-span-2 min-h-[42px] inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{creatingWallet ? "..." : "Thêm ví"}</span>
+          </button>
+        </form>
       </section>
 
       {/* Learned AI Categorization Rules */}
@@ -898,6 +1041,61 @@ export default function SettingsPage() {
               </>
             )}
           </div>
+        </div>
+      </form>
+
+      {/* Change Account Password */}
+      <form
+        onSubmit={handleChangePassword}
+        className="surface-card rounded-[20px] p-5 space-y-4"
+      >
+        <div className="flex items-center gap-2.5">
+          <span className="h-9 w-9 rounded-xl bg-sky-500/12 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+            <KeyRound className="h-4.5 w-4.5" aria-hidden="true" />
+          </span>
+          <div>
+            <h2 className="text-base font-bold tracking-tight">
+              Đổi Mật Khẩu Tài Khoản
+            </h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              Cập nhật mật khẩu đăng nhập định kỳ để bảo vệ dữ liệu tài chính của bạn.
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <input
+            type="password"
+            autoComplete="current-password"
+            placeholder="Mật khẩu hiện tại"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            className="min-h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3.5 py-2 text-sm"
+          />
+          <input
+            type="password"
+            autoComplete="new-password"
+            placeholder="Mật khẩu mới (≥ 6 ký tự)"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            className="min-h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3.5 py-2 text-sm"
+          />
+          <input
+            type="password"
+            autoComplete="new-password"
+            placeholder="Nhập lại mật khẩu mới"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            className="min-h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3.5 py-2 text-sm"
+          />
+        </div>
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={savingPassword || !currentPassword || newPassword.length < 6}
+            className="min-h-[42px] px-5 py-2 rounded-2xl bg-gradient-to-r from-teal-600 to-sky-600 text-white text-xs sm:text-sm font-semibold active:scale-95 transition-all disabled:opacity-50"
+          >
+            {savingPassword ? "Đang cập nhật..." : "Cập nhật mật khẩu"}
+          </button>
         </div>
       </form>
 

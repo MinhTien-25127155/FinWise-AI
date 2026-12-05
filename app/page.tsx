@@ -675,7 +675,7 @@ export default function DashboardPage() {
               return (
                 <Link
                   key={w.id}
-                  href={`/transactions?paymentMethod=${encodeURIComponent(w.paymentMethod)}`}
+                  href={`/transactions?walletId=${encodeURIComponent(w.id)}`}
                   className="min-w-[66vw] sm:min-w-0 snap-start surface-card surface-card-interactive rounded-2xl p-3.5 flex flex-col justify-between gap-2 active:scale-[0.98] transition-transform"
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -715,6 +715,39 @@ export default function DashboardPage() {
               );
             })}
           </div>
+        </section>
+      )}
+
+      {/* Upcoming Credit Card / Debt Statement & Due Date Reminder */}
+      {data.dueCards && data.dueCards.length > 0 && (
+        <section
+          aria-label="Thẻ tín dụng và công nợ sắp đến hạn"
+          className="surface-card rounded-3xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-sky-500/35 bg-sky-500/[0.04]"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="h-10 w-10 rounded-2xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+              <CalendarClock className="h-4.5 w-4.5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-sky-900 dark:text-sky-200">
+                Có {data.dueCards.length} thẻ tín dụng / công nợ sắp tới kỳ sao kê hoặc hạn trả
+              </p>
+              <p className="text-xs text-[var(--text-secondary)] truncate">
+                {data.dueCards
+                  .map(
+                    (c) =>
+                      `${c.title} (${formatCompactVND(c.remainingAmount)}${c.dueDay ? `, hạn ngày ${c.dueDay}` : c.statementDay ? `, sao kê ngày ${c.statementDay}` : ""})`
+                  )
+                  .join(" · ")}
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/planning"
+            className="min-h-[38px] inline-flex items-center justify-center px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shrink-0"
+          >
+            Xem công nợ
+          </Link>
         </section>
       )}
 
@@ -1271,6 +1304,7 @@ export default function DashboardPage() {
         onSaved={handleTransactionSaved}
         categories={data.categories}
         activeMethod={activeMethod}
+        wallets={data.wallets}
         editTx={editTx}
         defaultType={txDefaultType}
       />

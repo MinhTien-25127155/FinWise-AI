@@ -4,7 +4,9 @@ import { getActiveUserId } from "@/lib/auth";
 import { getMonthBounds, getMonthKey, PAYMENT_METHOD_LABELS } from "@/lib/format";
 
 function escapeCsvCell(value: string): string {
-  const safe = value.replace(/"/g, '""');
+  // Prevent Excel/Sheets CSV formula injection (=, +, -, @, tab, CR)
+  const neutralized = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  const safe = neutralized.replace(/"/g, '""');
   return `"${safe}"`;
 }
 
@@ -46,7 +48,9 @@ export async function GET(request: NextRequest) {
     };
 
     const rows = transactions.map((tx) => {
-      const dateStr = new Date(tx.date).toLocaleDateString("vi-VN");
+      const dateStr = new Date(tx.date).toLocaleDateString("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh",
+      });
       const typeLabel = typeLabels[tx.type] ?? tx.type;
       const bucketName =
         tx.type === "TRANSFER"

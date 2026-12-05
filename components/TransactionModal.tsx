@@ -5,11 +5,13 @@ import { ModalDialog } from "./ModalDialog";
 import { IconBadge } from "./IconBadge";
 import { formatCompactVND, formatVND, parseVietnameseAmount } from "@/lib/format";
 import { calculateAllocation } from "@/lib/allocation-engine";
+import { enqueueOfflineTransaction } from "@/lib/offline-queue";
 import type {
   AllocationMethodDTO,
   BucketDTO,
   CategoryDTO,
   TransactionDTO,
+  WalletDTO,
 } from "@/types/finance";
 import {
   Sparkles,
@@ -46,6 +48,7 @@ interface TransactionModalProps {
   ) => void;
   categories: CategoryDTO[];
   activeMethod: AllocationMethodDTO | null;
+  wallets?: WalletDTO[];
   editTx?: TransactionDTO | null;
   defaultType?: "INCOME" | "EXPENSE";
 }
@@ -55,6 +58,7 @@ function TransactionForm({
   onSaved,
   categories,
   activeMethod,
+  wallets,
   editTx,
   defaultType,
 }: Omit<TransactionModalProps, "open"> & { defaultType: "INCOME" | "EXPENSE" }) {
@@ -84,7 +88,14 @@ function TransactionForm({
       : (initialFirstCat?.defaultBucketId ?? buckets[0]?.id ?? "")
   );
   const [paymentMethod, setPaymentMethod] = useState(
-    editTx?.paymentMethod || "BANK_TRANSFER"
+    editTx?.paymentMethod || wallets?.[0]?.paymentMethod || "BANK_TRANSFER"
+  );
+  const [walletId, setWalletId] = useState(
+    editTx?.walletId ||
+      wallets?.find((w) => w.paymentMethod === (editTx?.paymentMethod || "BANK_TRANSFER"))
+        ?.id ||
+      wallets?.[0]?.id ||
+      ""
   );
   const [date, setDate] = useState(() =>
     editTx
@@ -224,6 +235,7 @@ function TransactionForm({
         categoryId: categoryId || null,
         bucketId: type === "EXPENSE" ? bucketId || null : null,
         paymentMethod,
+        walletId: walletId || null,
         date,
         note: note.trim() || null,
         tags: tagsInput.trim() || null,
@@ -265,6 +277,27 @@ function TransactionForm({
       onSaved(data.alerts);
       onClose();
     } catch {
+      if (!editTx) {
+        enqueueOfflineTransaction({
+          amount:
+            splitEnabled && type === "EXPENSE" ? splitMyShare : parsedAmount,
+          type,
+          description:
+            description.trim() ||
+            (type === "INCOME" ? "Thu nhập mới" : "Chi tiêu mới"),
+          categoryId: categoryId || null,
+          bucketId: type === "EXPENSE" ? bucketId || null : null,
+          paymentMethod,
+          walletId: walletId || null,
+          date,
+          note: note.trim() || null,
+          tags: tagsInput.trim() || null,
+          autoAllocate: type === "INCOME" ? autoAllocate : false,
+        });
+        onSaved();
+        onClose();
+        return;
+      }
       setError("Lỗi kết nối máy chủ.");
     } finally {
       setSubmitting(false);
@@ -440,37 +473,69 @@ function TransactionForm({
         </div>
       </div>
 
-      {/* 1-Tap 4-Pill Payment Method Selector */}
+      {/* 1-Tap Wallet / Payment Method Selector */}
       <div className="space-y-2">
         <span className="block text-sm font-medium">Ví / Phương thức thanh toán</span>
-        <div
-          role="radiogroup"
-          aria-label="Chọn phương thức thanh toán"
-          className="grid grid-cols-4 gap-1.5 sm:gap-2"
-        >
-          {PAYMENT_OPTIONS.map(({ value, label, short, Icon }) => {
-            const active = paymentMethod === value;
-            return (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                title={label}
-                onClick={() => setPaymentMethod(value)}
-                className={`min-h-[50px] sm:min-h-[44px] flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 px-1.5 py-2 rounded-xl border text-[11px] sm:text-xs font-semibold active:scale-95 transition-all ${
-                  active
-                    ? "border-teal-600 bg-teal-500/12 text-teal-800 dark:text-teal-200 ring-1 ring-teal-500/35"
-                    : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
-                }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="sm:hidden truncate max-w-full">{short}</span>
-                <span className="hidden sm:inline truncate">{label}</span>
-              </button>
-            );
-          })}
-        </div>
+        {wallets && wallets.length > 0 ? (
+          <div
+            role="radiogroup"
+            aria-label="Chọn ví thanh toán"
+            className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2"
+          >
+            {wallets.map((w) => {
+              const active = walletId ? walletId === w.id : paymentMethod === w.paymentMethod;
+              return (
+                <button
+                  key={w.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => {
+                    setWalletId(w.id);
+                    setPaymentMethod(w.paymentMethod);
+                  }}
+                  className={`min-h-[46px] flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl border text-xs font-semibold active:scale-95 transition-all ${
+                    active
+                      ? "border-teal-600 bg-teal-500/12 text-teal-800 dark:text-teal-200 ring-1 ring-teal-500/35"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                  }`}
+                >
+                  <IconBadge name={w.icon} color={w.color} size={13} className="h-5 w-5 rounded-md shrink-0" />
+                  <span className="truncate">{w.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div
+            role="radiogroup"
+            aria-label="Chọn phương thức thanh toán"
+            className="grid grid-cols-4 gap-1.5 sm:gap-2"
+          >
+            {PAYMENT_OPTIONS.map(({ value, label, short, Icon }) => {
+              const active = paymentMethod === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  title={label}
+                  onClick={() => setPaymentMethod(value)}
+                  className={`min-h-[50px] sm:min-h-[44px] flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 px-1.5 py-2 rounded-xl border text-[11px] sm:text-xs font-semibold active:scale-95 transition-all ${
+                    active
+                      ? "border-teal-600 bg-teal-500/12 text-teal-800 dark:text-teal-200 ring-1 ring-teal-500/35"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="sm:hidden truncate max-w-full">{short}</span>
+                  <span className="hidden sm:inline truncate">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {type === "EXPENSE" && (
@@ -771,6 +836,7 @@ export function TransactionModal({
   onSaved,
   categories,
   activeMethod,
+  wallets,
   editTx,
   defaultType = "EXPENSE",
 }: TransactionModalProps) {
@@ -793,6 +859,7 @@ export function TransactionModal({
           onSaved={onSaved}
           categories={categories}
           activeMethod={activeMethod}
+          wallets={wallets}
           editTx={editTx}
           defaultType={defaultType}
         />

@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 import { parseVietnameseTransactionsLocal, type BucketOption, type CategoryOption } from "./ai-service";
+import { getVietnamDateString } from "./format";
 
 export interface ImportedRowDraft {
   rowIndex: number;
@@ -14,11 +15,13 @@ export interface ImportedRowDraft {
   paymentMethod: "CASH" | "BANK_TRANSFER" | "E_WALLET" | "CREDIT_CARD";
   isSubscriptionLeak: boolean;
   leakReason?: string;
+  isDuplicate?: boolean;
 }
 
 export interface StatementImportPreview {
   rows: ImportedRowDraft[];
   subscriptionLeaks: ImportedRowDraft[];
+  duplicateCount?: number;
   totalIncome: number;
   totalExpense: number;
 }
@@ -73,7 +76,7 @@ function parseCellNumber(val: unknown): number {
 }
 
 function parseCellDate(val: unknown): string {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getVietnamDateString();
   if (typeof val === "number" && val > 25000 && val < 60000) {
     // Excel serial date
     const utcDays = Math.floor(val - 25569);

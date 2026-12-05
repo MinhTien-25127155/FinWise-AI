@@ -29,6 +29,7 @@ model UserProfile {
   telegramDigestEnabled Boolean  @default(false)
   telegramWebhookSecret String?
   appPinHash            String?
+  appPinLength          Int      @default(4)
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 }
@@ -95,7 +96,7 @@ model WalletAccount {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  @@unique([userId, paymentMethod])
+  @@index([userId, paymentMethod])
   @@index([userId])
 }
 
@@ -138,6 +139,8 @@ model Transaction {
   note            String?
   paymentMethod   String                  @default("BANK_TRANSFER") // "CASH" | "BANK_TRANSFER" | "E_WALLET" | "CREDIT_CARD"
   toPaymentMethod String?                 // Set for Wallet-to-Wallet TRANSFER (e.g. BANK_TRANSFER -> CASH)
+  walletId        String?                 // Optional exact WalletAccount ID for multi-wallet tracking
+  toWalletId      String?                 // Optional target WalletAccount ID for wallet transfers
   tags            String?                 // Comma-separated lowercase event/trip tags e.g. "dalat,nhau"
   date            DateTime                @default(now())
   categoryId    String?
@@ -151,6 +154,7 @@ model Transaction {
   createdAt     DateTime                @default(now())
 
   @@index([userId, date])
+  @@index([userId, walletId])
 }
 
 model TransactionAllocation {
@@ -198,10 +202,12 @@ model RecurringBill {
   type          String   @default("EXPENSE") // "EXPENSE" | "INCOME"
   dayOfMonth    Int      @default(1)
   paymentMethod String   @default("BANK_TRANSFER")
+  walletId      String?
   categoryId    String?
   bucketId      String?
   lastPaidMonth String?  // "YYYY-MM"
   isActive      Boolean  @default(true)
+  autoPay       Boolean  @default(false)
   note          String?
   createdAt     DateTime @default(now())
 

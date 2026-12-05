@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveUserId } from "@/lib/auth";
+import { recalculateMonthFinance } from "@/lib/finance-sync";
+import { ensureUserWallets, resolveWalletByIdOrMethod } from "@/lib/wallet-service";
+import { getMonthKey } from "@/lib/format";
 
 export async function GET() {
   try {
@@ -71,16 +74,48 @@ export async function PATCH(request: NextRequest) {
     }
 
     if (body.action === "settle") {
+      const paidAmount = Math.round(existing.remainingAmount);
       const updated = await prisma.debtRecord.update({
         where: { id: existing.id },
         data: { remainingAmount: 0, status: "SETTLED" },
       });
-      return NextResponse.json({ record: updated });
+
+      let recordedTx = null;
+      if (body.recordTransaction !== false && paidAmount > 0) {
+        const wallets = await ensureUserWallets(userId);
+        const wallet = resolveWalletByIdOrMethod(
+          wallets,
+          body.walletId ? String(body.walletId) : null,
+          body.paymentMethod ? String(body.paymentMethod) : "BANK_TRANSFER"
+        );
+        const isIncoming = existing.kind === "LENT";
+        recordedTx = await prisma.transaction.create({
+          data: {
+            userId,
+            amount: paidAmount,
+            type: isIncoming ? "INCOME" : "EXPENSE",
+            description: isIncoming
+              ? `Thu hồi công nợ: ${existing.title}`
+              : `Tất toán ${existing.kind === "CREDIT_CARD" ? "thẻ" : "công nợ"}: ${existing.title}`,
+            paymentMethod: wallet?.paymentMethod || "BANK_TRANSFER",
+            walletId: wallet?.id ?? null,
+            date: new Date(),
+            isAllocated: false,
+          },
+        });
+        await recalculateMonthFinance(getMonthKey(), userId);
+      }
+
+      return NextResponse.json({ record: updated, transaction: recordedTx });
     }
 
     if (body.action === "payPart") {
       const pay = Math.round(Number(body.amount));
-      const nextRem = Math.max(0, existing.remainingAmount - pay);
+      if (!Number.isFinite(pay) || pay <= 0) {
+        return NextResponse.json({ error: "Số tiền thanh toán phải > 0." }, { status: 400 });
+      }
+      const effectivePay = Math.min(existing.remainingAmount, pay);
+      const nextRem = Math.max(0, existing.remainingAmount - effectivePay);
       const updated = await prisma.debtRecord.update({
         where: { id: existing.id },
         data: {
@@ -88,7 +123,34 @@ export async function PATCH(request: NextRequest) {
           status: nextRem === 0 ? "SETTLED" : "ACTIVE",
         },
       });
-      return NextResponse.json({ record: updated });
+
+      let recordedTx = null;
+      if (body.recordTransaction !== false && effectivePay > 0) {
+        const wallets = await ensureUserWallets(userId);
+        const wallet = resolveWalletByIdOrMethod(
+          wallets,
+          body.walletId ? String(body.walletId) : null,
+          body.paymentMethod ? String(body.paymentMethod) : "BANK_TRANSFER"
+        );
+        const isIncoming = existing.kind === "LENT";
+        recordedTx = await prisma.transaction.create({
+          data: {
+            userId,
+            amount: effectivePay,
+            type: isIncoming ? "INCOME" : "EXPENSE",
+            description: isIncoming
+              ? `Thu 1 phần công nợ: ${existing.title}`
+              : `Trả 1 phần công nợ: ${existing.title}`,
+            paymentMethod: wallet?.paymentMethod || "BANK_TRANSFER",
+            walletId: wallet?.id ?? null,
+            date: new Date(),
+            isAllocated: false,
+          },
+        });
+        await recalculateMonthFinance(getMonthKey(), userId);
+      }
+
+      return NextResponse.json({ record: updated, transaction: recordedTx });
     }
 
     const updated = await prisma.debtRecord.update({

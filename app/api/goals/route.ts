@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveUserId } from "@/lib/auth";
+import { getOrCreateProfile, recalculateMonthFinance } from "@/lib/finance-sync";
+import { ensureUserWallets, resolveWalletByIdOrMethod } from "@/lib/wallet-service";
+import { getMonthKey } from "@/lib/format";
 
 export async function GET() {
   try {
@@ -104,7 +107,47 @@ export async function PATCH(request: NextRequest) {
         where: { id: goal.id },
         data: { currentAmount: goal.currentAmount + addAmount },
       });
-      return NextResponse.json({ goal: updated });
+
+      let recordedTx = null;
+      if (body.recordTransaction !== false) {
+        const [wallets, profile, savingsCat] = await Promise.all([
+          ensureUserWallets(userId),
+          getOrCreateProfile(userId),
+          prisma.category.findFirst({
+            where: { userId, targetBucketType: "SAVINGS" },
+          }),
+        ]);
+        const wallet = resolveWalletByIdOrMethod(
+          wallets,
+          body.walletId ? String(body.walletId) : null,
+          body.paymentMethod ? String(body.paymentMethod) : "BANK_TRANSFER"
+        );
+        const savingsBucket = profile.activeMethodId
+          ? await prisma.bucket.findFirst({
+              where: {
+                methodId: profile.activeMethodId,
+                bucketType: { in: ["SAVINGS", "INVESTMENT"] },
+              },
+            })
+          : null;
+
+        recordedTx = await prisma.transaction.create({
+          data: {
+            userId,
+            amount: addAmount,
+            type: "EXPENSE",
+            description: `Nạp quỹ mục tiêu: ${goal.name}`,
+            paymentMethod: wallet?.paymentMethod || "BANK_TRANSFER",
+            walletId: wallet?.id ?? null,
+            categoryId: savingsCat?.id ?? null,
+            bucketId: savingsBucket?.id ?? null,
+            date: new Date(),
+          },
+        });
+        await recalculateMonthFinance(getMonthKey(), userId);
+      }
+
+      return NextResponse.json({ goal: updated, transaction: recordedTx });
     }
 
     const updated = await prisma.savingsGoal.update({

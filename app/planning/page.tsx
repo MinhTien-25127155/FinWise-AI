@@ -28,6 +28,7 @@ import {
 import { formatCompactVND, formatVND, getMonthKey } from "@/lib/format";
 import { useToast } from "@/components/ToastProvider";
 import type { ForecastResult } from "@/lib/forecast-engine";
+import type { WalletDTO } from "@/types/finance";
 
 interface RecurringBillDTO {
   id: string;
@@ -36,6 +37,8 @@ interface RecurringBillDTO {
   type: "EXPENSE" | "INCOME";
   dayOfMonth: number;
   paymentMethod: string;
+  walletId?: string | null;
+  autoPay?: boolean;
   lastPaidMonth: string | null;
   isPaidThisMonth: boolean;
   daysUntilDue: number;
@@ -101,6 +104,10 @@ export default function PlanningPage() {
   const [bills, setBills] = useState<RecurringBillDTO[]>([]);
   const [goals, setGoals] = useState<SavingsGoalDTO[]>([]);
   const [debts, setDebts] = useState<DebtRecordDTO[]>([]);
+  const [wallets, setWallets] = useState<WalletDTO[]>([]);
+  const [selectedWalletId, setSelectedWalletId] = useState("");
+  const [recordToLedger, setRecordToLedger] = useState(true);
+  const [partialDebtInputs, setPartialDebtInputs] = useState<Record<string, string>>({});
   const [forecast, setForecast] = useState<ForecastResult | null>(null);
 
   // Recurring form
@@ -108,6 +115,7 @@ export default function PlanningPage() {
   const [billAmount, setBillAmount] = useState("");
   const [billDay, setBillDay] = useState("5");
   const [billType, setBillType] = useState<"EXPENSE" | "INCOME">("EXPENSE");
+  const [billAutoPay, setBillAutoPay] = useState(false);
 
   // Goal form
   const [goalName, setGoalName] = useState("");
@@ -132,17 +140,23 @@ export default function PlanningPage() {
   useEffect(() => {
     let cancelled = false;
     async function loadAll() {
-      const [bRes, gRes, dRes, fRes] = await Promise.all([
+      const [bRes, gRes, dRes, fRes, wRes] = await Promise.all([
         fetch("/api/recurring", { cache: "no-store" }),
         fetch("/api/goals", { cache: "no-store" }),
         fetch("/api/debts", { cache: "no-store" }),
         fetch(`/api/forecast?month=${getMonthKey()}`, { cache: "no-store" }),
+        fetch("/api/wallets", { cache: "no-store" }),
       ]);
       if (cancelled) return;
       if (bRes.ok) setBills((await bRes.json()).bills ?? []);
       if (gRes.ok) setGoals((await gRes.json()).goals ?? []);
       if (dRes.ok) setDebts((await dRes.json()).records ?? []);
       if (fRes.ok) setForecast((await fRes.json()).forecast ?? null);
+      if (wRes.ok) {
+        const wList: WalletDTO[] = (await wRes.json()).wallets ?? [];
+        setWallets(wList);
+        setSelectedWalletId((prev) => prev || wList[0]?.id || "");
+      }
     }
     void loadAll();
     return () => {
@@ -161,14 +175,37 @@ export default function PlanningPage() {
         amount: Number(billAmount),
         dayOfMonth: Number(billDay),
         type: billType,
+        autoPay: billAutoPay,
+        walletId: selectedWalletId || null,
+        paymentMethod:
+          wallets.find((w) => w.id === selectedWalletId)?.paymentMethod ??
+          "BANK_TRANSFER",
       }),
     });
     if (res.ok) {
       setBillName("");
       setBillAmount("");
+      setBillAutoPay(false);
       setMobileFormOpen(false);
       setReloadSeq((s) => s + 1);
       pushToast({ tone: "success", title: "Đã thêm hóa đơn định kỳ" });
+    }
+  };
+
+  const handleToggleAutoPay = async (bill: RecurringBillDTO) => {
+    const res = await fetch("/api/recurring", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: bill.id, autoPay: !bill.autoPay }),
+    });
+    if (res.ok) {
+      setReloadSeq((s) => s + 1);
+      pushToast({
+        tone: "info",
+        title: !bill.autoPay
+          ? `Đã bật tự động ghi sổ cho "${bill.name}"`
+          : `Đã chuyển "${bill.name}" sang ghi thủ công`,
+      });
     }
   };
 
@@ -219,15 +256,27 @@ export default function PlanningPage() {
   const handleContributeGoal = async (goalId: string) => {
     const raw = Number(contributeInputs[goalId] || 0);
     if (raw <= 0) return;
+    const chosenWallet = wallets.find((w) => w.id === selectedWalletId);
     const res = await fetch("/api/goals", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: goalId, action: "contribute", amount: raw }),
+      body: JSON.stringify({
+        id: goalId,
+        action: "contribute",
+        amount: raw,
+        recordTransaction: recordToLedger,
+        walletId: chosenWallet?.id ?? null,
+        paymentMethod: chosenWallet?.paymentMethod ?? "BANK_TRANSFER",
+      }),
     });
     if (res.ok) {
       setContributeInputs((prev) => ({ ...prev, [goalId]: "" }));
       setReloadSeq((s) => s + 1);
-      pushToast({ tone: "success", title: `Đã nạp +${formatVND(raw)} vào mục tiêu!` });
+      pushToast({
+        tone: "success",
+        title: `Đã nạp +${formatVND(raw)} vào mục tiêu!`,
+        description: recordToLedger ? "Đã đồng bộ vào sổ giao dịch & số dư ví." : undefined,
+      });
     }
   };
 
@@ -263,14 +312,52 @@ export default function PlanningPage() {
   };
 
   const handleSettleDebt = async (id: string) => {
+    const chosenWallet = wallets.find((w) => w.id === selectedWalletId);
     const res = await fetch("/api/debts", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, action: "settle" }),
+      body: JSON.stringify({
+        id,
+        action: "settle",
+        recordTransaction: recordToLedger,
+        walletId: chosenWallet?.id ?? null,
+        paymentMethod: chosenWallet?.paymentMethod ?? "BANK_TRANSFER",
+      }),
     });
     if (res.ok) {
       setReloadSeq((s) => s + 1);
-      pushToast({ tone: "success", title: "Đã đánh dấu tất toán hoàn toàn!" });
+      pushToast({
+        tone: "success",
+        title: "Đã đánh dấu tất toán hoàn toàn!",
+        description: recordToLedger ? "Đã đồng bộ thu/chi vào sổ giao dịch & ví." : undefined,
+      });
+    }
+  };
+
+  const handlePayPartDebt = async (id: string) => {
+    const amt = Number(partialDebtInputs[id] || 0);
+    if (amt <= 0) return;
+    const chosenWallet = wallets.find((w) => w.id === selectedWalletId);
+    const res = await fetch("/api/debts", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id,
+        action: "payPart",
+        amount: amt,
+        recordTransaction: recordToLedger,
+        walletId: chosenWallet?.id ?? null,
+        paymentMethod: chosenWallet?.paymentMethod ?? "BANK_TRANSFER",
+      }),
+    });
+    if (res.ok) {
+      setPartialDebtInputs((prev) => ({ ...prev, [id]: "" }));
+      setReloadSeq((s) => s + 1);
+      pushToast({
+        tone: "success",
+        title: `Đã ghi nhận thanh toán ${formatVND(amt)}!`,
+        description: recordToLedger ? "Đã cập nhật sổ giao dịch & số dư ví." : undefined,
+      });
     }
   };
 
@@ -448,6 +535,15 @@ export default function PlanningPage() {
                 <option value="INCOME">Thu nhập định kỳ (Lương)</option>
               </select>
             </div>
+            <label className="flex items-center gap-2 text-xs font-medium cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={billAutoPay}
+                onChange={(e) => setBillAutoPay(e.target.checked)}
+                className="h-4 w-4 rounded accent-teal-600"
+              />
+              <span>Tự động ghi giao dịch vào ngày đến hạn (qua Cron 08:00)</span>
+            </label>
             <button
               type="submit"
               className="min-h-[46px] w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-2xl bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-500 hover:to-sky-500 text-white shadow-sm text-sm font-semibold active:scale-[0.98] transition-all"
@@ -476,6 +572,17 @@ export default function PlanningPage() {
                       <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[var(--text-secondary)]">
                         Ngày {bill.dayOfMonth}
                       </span>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleAutoPay(bill)}
+                        className={`text-[11px] font-semibold px-2 py-0.5 rounded-full transition-colors ${
+                          bill.autoPay
+                            ? "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                            : "bg-[var(--bg-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {bill.autoPay ? "Tự động ghi" : "Ghi tay"}
+                      </button>
                       {bill.isPaidThisMonth ? (
                         <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
                           Đã ghi tháng này
@@ -532,6 +639,34 @@ export default function PlanningPage() {
 
       {/* TAB 2: SAVINGS GOALS & EMERGENCY FUND */}
       {tab === "goals" && (
+        <div className="space-y-3">
+          {wallets.length > 0 && (
+            <div className="surface-card rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+              <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={recordToLedger}
+                  onChange={(e) => setRecordToLedger(e.target.checked)}
+                  className="h-4 w-4 rounded accent-teal-600"
+                />
+                <span>Tự động ghi vào sổ giao dịch &amp; trừ số dư ví khi nạp mục tiêu</span>
+              </label>
+              {recordToLedger && (
+                <select
+                  aria-label="Chọn ví nạp mục tiêu"
+                  value={selectedWalletId}
+                  onChange={(e) => setSelectedWalletId(e.target.value)}
+                  className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-1.5 text-xs font-semibold"
+                >
+                  {wallets.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      Ví: {w.name} ({formatCompactVND(w.currentBalance)})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
           <form
             onSubmit={handleAddGoal}
@@ -712,10 +847,39 @@ export default function PlanningPage() {
             ))}
           </div>
         </div>
+        </div>
       )}
 
       {/* TAB 3: CREDIT CARDS, INSTALLMENTS & DEBTS */}
       {tab === "debts" && (
+        <div className="space-y-3">
+          {wallets.length > 0 && (
+            <div className="surface-card rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+              <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={recordToLedger}
+                  onChange={(e) => setRecordToLedger(e.target.checked)}
+                  className="h-4 w-4 rounded accent-teal-600"
+                />
+                <span>Tự động ghi thu/chi &amp; cập nhật số dư ví khi thu hồi / trả nợ</span>
+              </label>
+              {recordToLedger && (
+                <select
+                  aria-label="Chọn ví thanh toán công nợ"
+                  value={selectedWalletId}
+                  onChange={(e) => setSelectedWalletId(e.target.value)}
+                  className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-3 py-1.5 text-xs font-semibold"
+                >
+                  {wallets.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      Ví: {w.name} ({formatCompactVND(w.currentBalance)})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
           <form
             onSubmit={handleAddDebt}
@@ -880,22 +1044,48 @@ export default function PlanningPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
                     <span className="text-xs text-[var(--text-secondary)] truncate">
                       {d.monthlyPayment > 0
                         ? `Trả/tháng: ${formatVND(d.monthlyPayment)}`
                         : d.note || "Ghi nhớ công nợ"}
                     </span>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
                       {d.status !== "SETTLED" && (
-                        <button
-                          type="button"
-                          onClick={() => handleSettleDebt(d.id)}
-                          className="min-h-[40px] inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold active:scale-95 transition-all"
-                        >
-                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          Tất toán
-                        </button>
+                        <>
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="number"
+                              inputMode="numeric"
+                              min={1000}
+                              step={50000}
+                              placeholder={d.kind === "LENT" ? "Thu 1 phần..." : "Trả 1 phần..."}
+                              value={partialDebtInputs[d.id] ?? ""}
+                              onChange={(e) =>
+                                setPartialDebtInputs((prev) => ({
+                                  ...prev,
+                                  [d.id]: e.target.value,
+                                }))
+                              }
+                              className="w-28 min-h-[38px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] px-2.5 py-1 text-xs tabular-nums"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handlePayPartDebt(d.id)}
+                              className="min-h-[38px] px-2.5 py-1 rounded-xl border border-teal-500/35 bg-teal-500/10 text-teal-800 dark:text-teal-200 text-xs font-semibold active:scale-95 transition-all"
+                            >
+                              {d.kind === "LENT" ? "Thu" : "Trả"}
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleSettleDebt(d.id)}
+                            className="min-h-[40px] inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold active:scale-95 transition-all"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Tất toán
+                          </button>
+                        </>
                       )}
                       <button
                         type="button"
@@ -911,6 +1101,7 @@ export default function PlanningPage() {
               );
             })}
           </div>
+        </div>
         </div>
       )}
 

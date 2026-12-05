@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getActiveUserId } from "@/lib/auth";
 import { recalculateMonthFinance, getOrCreateProfile } from "@/lib/finance-sync";
 import { calculateAllocation } from "@/lib/allocation-engine";
-import { getMonthKey } from "@/lib/format";
+import { getMonthKey, getVietnamDateParts } from "@/lib/format";
 
 export async function GET() {
   try {
@@ -13,7 +13,7 @@ export async function GET() {
       orderBy: [{ dayOfMonth: "asc" }, { createdAt: "desc" }],
     });
     const currentMonthKey = getMonthKey();
-    const todayDay = new Date().getDate();
+    const todayDay = getVietnamDateParts().day;
 
     const enriched = bills.map((b) => {
       const isPaidThisMonth = b.lastPaidMonth === currentMonthKey;
@@ -52,8 +52,10 @@ export async function POST(request: NextRequest) {
         type: body.type === "INCOME" ? "INCOME" : "EXPENSE",
         dayOfMonth: Math.min(31, Math.max(1, Number(body.dayOfMonth) || 1)),
         paymentMethod: body.paymentMethod || "BANK_TRANSFER",
+        walletId: body.walletId || null,
         categoryId: body.categoryId || null,
         bucketId: body.bucketId || null,
+        autoPay: Boolean(body.autoPay),
         note: body.note ? String(body.note).trim() : null,
       },
     });
@@ -101,6 +103,7 @@ export async function PATCH(request: NextRequest) {
             type: "INCOME",
             description: `${bill.name} (Định kỳ)`,
             paymentMethod: bill.paymentMethod,
+            walletId: bill.walletId ?? null,
             date: new Date(),
             categoryId: bill.categoryId,
             isAllocated: true,
@@ -121,6 +124,7 @@ export async function PATCH(request: NextRequest) {
             type: "EXPENSE",
             description: `${bill.name} (Định kỳ)`,
             paymentMethod: bill.paymentMethod,
+            walletId: bill.walletId ?? null,
             date: new Date(),
             categoryId: bill.categoryId,
             bucketId: bill.bucketId,
@@ -141,6 +145,7 @@ export async function PATCH(request: NextRequest) {
       where: { id: bill.id },
       data: {
         isActive: body.isActive !== undefined ? Boolean(body.isActive) : bill.isActive,
+        autoPay: body.autoPay !== undefined ? Boolean(body.autoPay) : bill.autoPay,
         amount: body.amount !== undefined ? Math.round(Number(body.amount)) : bill.amount,
         dayOfMonth:
           body.dayOfMonth !== undefined

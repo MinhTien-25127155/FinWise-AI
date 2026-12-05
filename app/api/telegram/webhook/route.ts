@@ -8,7 +8,9 @@ import { ensureSystemMethodsAndCategories } from "@/lib/seed-service";
 import { calculateAllocation, resolveBucketForCategory } from "@/lib/allocation-engine";
 import { parseTransactionsWithAI, scanReceiptWithAI } from "@/lib/ai-service";
 import { learnRuleFromTransaction, matchLearnedRule } from "@/lib/category-learner";
-import { computeWalletBalances } from "@/lib/wallet-service";
+import { decryptSecret } from "@/lib/auth";
+import { normalizeTagsString } from "@/lib/insights-engine";
+import { computeWalletBalances, ensureUserWallets } from "@/lib/wallet-service";
 import { buildTelegramDigestMessage, sendTelegramMessage } from "@/lib/telegram";
 import { formatVND, getMonthKey } from "@/lib/format";
 
@@ -79,7 +81,10 @@ export async function POST(request: NextRequest) {
     }
 
     const userId = profile.id;
-    const botToken = profile.telegramBotToken.trim();
+    const botToken = (decryptSecret(profile.telegramBotToken) ?? "").trim();
+    if (!botToken) {
+      return NextResponse.json({ ok: false, error: "Invalid bot token" }, { status: 401 });
+    }
     const chatId = profile.telegramChatId.trim();
     const text = (msg?.text || msg?.caption || "").trim();
 
@@ -94,12 +99,32 @@ export async function POST(request: NextRequest) {
         [
           "<b>FinWise AI Bot đã sẵn sàng ghi chép 2 chiều!</b>",
           "",
-          "• Nhắn tự nhiên để ghi sổ: <i>ăn bún bò 50k, đổ xăng 120k, freelance 3tr</i>",
+          "• Nhắn tự nhiên để ghi sổ: <i>ăn bún bò 50k #annhom, đổ xăng 120k, freelance 3tr</i>",
           "• Gửi <b>ảnh hóa đơn</b> trực tiếp để AI tự quét &amp; lưu chi tiêu",
           "• Gõ <code>/summary</code> để xem tổng kết tháng &amp; số dư ví hiện tại",
+          "• Gõ <code>/undo</code> để hoàn tác (xóa) giao dịch vừa ghi gần nhất",
         ].join("\n")
       );
       return NextResponse.json({ ok: true });
+    }
+
+    if (text === "/undo" || text === "/xoa") {
+      const latestTx = await prisma.transaction.findFirst({
+        where: { userId },
+        orderBy: [{ createdAt: "desc" }],
+      });
+      if (!latestTx) {
+        await sendTelegramMessage(botToken, chatId, "Chưa có giao dịch nào để hoàn tác.");
+        return NextResponse.json({ ok: true });
+      }
+      await prisma.transaction.delete({ where: { id: latestTx.id } });
+      await recalculateMonthFinance(getMonthKey(latestTx.date), userId);
+      await sendTelegramMessage(
+        botToken,
+        chatId,
+        `↩️ Đã hoàn tác giao dịch gần nhất: <b>${formatVND(latestTx.amount)}</b> · ${latestTx.description}`
+      );
+      return NextResponse.json({ ok: true, undoneId: latestTx.id });
     }
 
     if (text === "/summary" || text === "/tongket") {
@@ -118,8 +143,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
-    // Load user categories, buckets & learned rules
-    const [categories, activeMethod, learnedRules] = await Promise.all([
+    // Load user categories, buckets, wallets & learned rules
+    const [categories, activeMethod, learnedRules, userWallets] = await Promise.all([
       prisma.category.findMany({ where: { userId } }),
       profile.activeMethodId
         ? prisma.allocationMethod.findFirst({
@@ -131,7 +156,17 @@ export async function POST(request: NextRequest) {
             include: { buckets: { orderBy: { sortOrder: "asc" } } },
           }),
       prisma.categoryRule.findMany({ where: { userId } }),
+      ensureUserWallets(userId),
     ]);
+
+    // Extract #hashtags from message and detect custom wallet mention
+    const rawTagMatches = text.match(/#[^\s,;]+/g) ?? [];
+    const extractedTags = normalizeTagsString(rawTagMatches.join(","));
+    const cleanInputText = text.replace(/#[^\s,;]+/g, " ").replace(/\s+/g, " ").trim();
+    const lowerText = cleanInputText.toLowerCase();
+    const matchedWallet = userWallets.find((w) =>
+      w.name.trim().length >= 2 && lowerText.includes(w.name.trim().toLowerCase())
+    );
 
     const buckets = activeMethod?.buckets ?? [];
     const catMap = new Map(categories.map((c) => [c.id, c]));
@@ -173,10 +208,10 @@ export async function POST(request: NextRequest) {
           itemsToSave.push(item);
         }
       }
-    } else if (text) {
+    } else if (cleanInputText) {
       // 2. Natural Vietnamese text message
       const parsed = await parseTransactionsWithAI(
-        text,
+        cleanInputText,
         categories,
         buckets,
         profile.geminiApiKey
@@ -218,7 +253,9 @@ export async function POST(request: NextRequest) {
             amount: Math.round(item.amount),
             type: "INCOME",
             description: item.description,
-            paymentMethod: item.paymentMethod || "BANK_TRANSFER",
+            paymentMethod: matchedWallet?.paymentMethod || item.paymentMethod || "BANK_TRANSFER",
+            walletId: matchedWallet?.id ?? null,
+            tags: extractedTags,
             date: txDate,
             categoryId: item.categoryId,
             isAllocated: allocs.length > 0,
@@ -247,7 +284,9 @@ export async function POST(request: NextRequest) {
             amount: Math.round(item.amount),
             type: "EXPENSE",
             description: item.description,
-            paymentMethod: item.paymentMethod || "CASH",
+            paymentMethod: matchedWallet?.paymentMethod || item.paymentMethod || "CASH",
+            walletId: matchedWallet?.id ?? null,
+            tags: extractedTags,
             date: txDate,
             categoryId: item.categoryId,
             bucketId: resolvedBucketId,
